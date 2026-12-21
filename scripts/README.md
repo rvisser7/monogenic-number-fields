@@ -328,10 +328,17 @@ minimum and stops. If that needs too many classes, it splits the problem up by t
 index is a sum over the groups of $P$ where $\alpha \bmod P$ has the same minimal polynomial
 $\phi$ over $\mathbb{F}_p$, so $v_p$ is a minimum over the ways to give each $P$ a $\phi$
 (a dynamic program), with the same search inside each group, and a closed form when the group
-is unramified with $\deg \phi = f_P$. Checks, on fields from `nflist`: the two searches agree
-on about 1,000 inessential primes of fields of degree 3 to 6, no random element has a smaller
-index (also on 400 more in degree 5 to 7), and e.g. a field of degree 16 where 2 splits completely gets $v_2 = 88$ (the
-smallest $\sum_{i<j} v_2(x_i - x_j)$ over 16 distinct 2-adic integers, as it should). A field with
+is unramified with $\deg \phi = f_P$. Checks (`tests/test_field_index.py`, on fields from
+`nflist`): an independent brute force (`tests/brute_index.py`, which uses none of this code)
+tries one $\alpha$ in every class mod $p^{v+1} \mathcal{O}_K$, which by the same Nakayama argument
+gives exactly $v_p(i(K))$ when it is $< v + 1$; it agreed on all 4,689 inessential primes tried
+(every cubic field with $|D| \le 2 \cdot 10^5$ that has one, every quartic field with
+$|D| \le 5 \cdot 10^4$, and fields of degree 5 to 7). Also: the two searches agree, no random
+element has a smaller index, Dedekind's cubic field 3.1.503.1 has index 2, every cubic field
+has index 1 or 2 and every quartic one an index dividing 12 (Engstrom), with 12 for
+$\mathbb{Q}(\sqrt{73}, \sqrt{97})$, and a field of degree $n$ where $p$ splits completely has
+$v_p$ the smallest $\sum_{i<j} v_p(x_i - x_j)$ over $n$ distinct $p$-adic integers (e.g. 88 for
+$p = 2$, $n = 16$). A field with
 inessential primes takes milliseconds in degree $\le 6$, up to about a second in degree 7
 (D7 fields where 2 or 3 ramifies) and under a second for the highly split fields of degree 8 to
 16 tried. After about `--max-classes` classes ($2 \cdot 10^4$, a few seconds) the search gives

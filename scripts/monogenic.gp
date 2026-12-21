@@ -517,7 +517,7 @@ mono_field_index_p(nf, p, maxcls = 10^6) =
   keep = [i | i <- [1 .. m], keep[i]];
   if (!#keep, return([0, 1]));
   T = mono_multables(nf);
-  K = U0 + 1;
+  K = U0 + 2;  \\ the precision: idempotents mod p^K, and every group search stays at p^k, k <= K
   \\ idempotents mod p^K
   fa = matconcat([Col(dec), Col(vector(m, i, dec[i].e * K))]);
   E = vector(m, i, nfalgtobasis(nf, idealchinese(nf, fa, vector(m, j, j == i))));
@@ -527,7 +527,7 @@ mono_field_index_p(nf, p, maxcls = 10^6) =
     foreach (mono_irreducibles(p, d), g, listput(phis, g)));
   \\ the kept P by type: the unramified P with the same f are interchangeable (all O_P are
   \\ W(F_(p^f))), so the dynamic program only counts how many of each type a group has
-  my(tys = List(), INF = K + 1, R, NS, sv);
+  my(tys = List(), INF = K, R, NS, sv);
   for (i = 1, #keep, my(P = dec[keep[i]], t = 0);
     if (P.e == 1, for (j = 1, #tys, if (tys[j][1] == 1 && tys[j][2] == P.f, t = j; break)));
     if (t, listput(tys[t][3], keep[i]), listput(tys, [P.e, P.f, List([keep[i]])])));
