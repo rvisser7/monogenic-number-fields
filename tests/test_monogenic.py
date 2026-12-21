@@ -10,6 +10,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 
 import monogenic  # noqa: E402
 from monogenic import (DATA_DIR, canonical_generator, cubic_generator, search_generator, factor_generator, find_generator, format_coeffs,  # noqa: E402
+                       subfield_generator,
                        label_disc,
                        merge_data, obstruction, parse_coeffs, pari, read_data, root_generates,
                        verify_generator, write_data)
@@ -176,6 +177,44 @@ class TestSubfieldFreeness(unittest.TestCase):
                 with self.subTest(coeffs=coeffs):
                     self.assertEqual(factor_generator(coeffs), (True, None))
         self.assertEqual(found, 149)
+
+
+class TestSubfieldGenerator(unittest.TestCase):
+    # fields whose polredabs root is not a generator: the generator theta + b found from a
+    # subfield gives the canonical generator stored in data/
+    EXAMPLES = {
+        "6.2.40733.1": ([-1, 3, -3, -2, 3, -2, 1], [-1, -4, -3, 2, -1, -1, 1]),
+        "8.0.5019724.1": ([1, -1, 3, 0, -3, 3, 0, -2, 1], [1, 1, -1, -3, 10, -12, 9, -4, 1]),
+    }
+
+    def test_examples(self):
+        for label, (field, gen) in self.EXAMPLES.items():
+            with self.subTest(label=label):
+                self.assertFalse(root_generates(field, label))
+                self.assertEqual(subfield_generator(field), (gen, True))
+                self.assertTrue(verify_generator(gen, label))
+
+    def test_nothing_found(self):
+        self.assertEqual(subfield_generator([4, 0, -6, 0, 1]), (None, False))  # not monogenic
+        self.assertEqual(subfield_generator([-1, 10, -5, -10, 0, 1]), (None, False))  # prime degree
+        self.assertEqual(subfield_generator([-2, 0, 0, 1]), ([-2, 0, 0, 1], True))  # the root
+
+    def test_method(self):
+        import find_generators
+        with tempfile.TemporaryDirectory() as tmp:
+            fields = os.path.join(tmp, "fields.txt")
+            with open(fields, "w") as fh:
+                fh.write("6.2.40733.1|[-1,3,-3,-2,3,-2,1]\n")
+            saved = sys.argv
+            try:
+                sys.argv = ["find_generators.py", "--degrees", "6", "--method", "subfield", "--print",
+                            "--input", fields]
+                with contextlib.redirect_stdout(io.StringIO()) as out, \
+                        contextlib.redirect_stderr(io.StringIO()):
+                    find_generators.main()
+            finally:
+                sys.argv = saved
+        self.assertIn("6.2.40733.1|1|[-1,-4,-3,2,-1,-1,1]", out.getvalue())
 
 
 class TestFactorIndexForm(unittest.TestCase):

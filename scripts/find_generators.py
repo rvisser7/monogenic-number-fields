@@ -36,6 +36,15 @@ Methods:
     gives the canonical generator, with a proof (generators where that would take more
     than --max-points elements are kept but reported as NOT PROVED CANONICAL). When it
     finds nothing, the tests in `local` are tried; fields where both fail are not written.
+  * subfield: generators built from a subfield F (fields of composite degree): theta +- b
+    with theta the LMFDB root or its rnfpolredbest root over F, and b among the first
+    --max-b elements of O_F in the order of T2. Cheap (under a second in degree 20), but it
+    finds a generator for only a few percent of the fields whose polredabs root is not one,
+    where the T2 search of `pari` finds them all; it is meant for the fields that `pari`
+    leaves undecided, e.g.
+        --degrees 12 --method subfield --only-new
+    The generator found goes through the same canonical check as in `pari`, and fields
+    where nothing is found are tried with the tests in `local`, as in `pari`.
   * local: only the tests that prove a field is NOT monogenic (common index divisors,
     the congruence at a ramified prime for Galois fields, freeness of O_K over the
     subfields, and the index form missing +-1
@@ -106,7 +115,7 @@ import time
 from collections import Counter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from monogenic import (NULL, cubic_generator, data_path, factor_generator, format_coeffs, search_generator,
+from monogenic import (NULL, cubic_generator, data_path, factor_generator, format_coeffs, search_generator, subfield_generator,
                        merge_data, obstruction, parse_coeffs, read_data, root_generates)
 from lmfdb_fields import CHUNK, count_fields, search_fields
 from progress import Progress, fmt_time
@@ -202,7 +211,7 @@ def main():
     parser.add_argument("--input", help="read fields from this file instead of the LMFDB")
     parser.add_argument("--min-disc", type=parse_int, help="smallest |disc|, e.g. 10^6")
     parser.add_argument("--max-disc", type=parse_int, help="largest |disc|, e.g. 10^8")
-    parser.add_argument("--method", choices=["magma", "thue", "factor", "pari", "local", "polredabs"],
+    parser.add_argument("--method", choices=["magma", "thue", "factor", "pari", "subfield", "local", "polredabs"],
                         help="default: magma for degree <= 4, pari above")
     parser.add_argument("--lmfdb-index", action="store_true",
                         help="polredabs: only read the fields whose LMFDB index column (the index of the "
@@ -211,6 +220,8 @@ def main():
     parser.add_argument("-B", "--bound", type=int, default=3,
                         help="pari: max |coordinate| on the integral basis in the search by height, "
                              "which only runs if the search by T2 finds nothing; 0 skips it (default 3)")
+    parser.add_argument("--max-b", type=parse_int, default=1000,
+                        help="subfield: how many elements b of each subfield to try (default 1000)")
     parser.add_argument("--maxp", type=int, default=50,
                         help="pari, local: try local obstructions at primes up to this (default 50)")
     parser.add_argument("--max-points", type=parse_int, default=10**5,
@@ -218,7 +229,7 @@ def main():
                              "elements checked in the search by T2, and to prove a generator is "
                              "canonical (default 10^5)")
     parser.add_argument("--show-proofs", action="store_true",
-                        help="print the proof found for each field marked -1 by pari, local or factor")
+                        help="print the proof found for each field marked -1 by pari, subfield, local or factor")
     parser.add_argument("--shard", default="0/1", help="i/k: only every k-th field, from the i-th")
     parser.add_argument("--only-new", action="store_true",
                         help="skip fields that already have a row in the data files")
@@ -330,9 +341,10 @@ def main():
                     found[1 if gen is not None else -1] += 1
                     if args.show_proofs and gen is None:
                         print("%s: not monogenic, factored index form" % label, file=sys.stderr, flush=True)
-            elif method in ("pari", "local"):
-                gen, proved = search_generator(coeffs, args.bound, args.max_points) \
-                    if method == "pari" else (None, False)
+            elif method in ("pari", "subfield", "local"):
+                gen, proved = search_generator(coeffs, args.bound, args.max_points) if method == "pari" \
+                    else subfield_generator(coeffs, args.max_b, args.max_points) if method == "subfield" \
+                    else (None, False)
                 if gen is not None and not proved:
                     skipped["generators not proved canonical (more than --max-points elements to check)"] += 1
                     print("NOT PROVED CANONICAL %s: %s" % (label, format_coeffs(gen)), file=sys.stderr, flush=True)

@@ -84,6 +84,16 @@ This folder contains all the scripts to work with monogenic number fields.
   degree 12 (4-10 s in degrees 14-20), plus 1-3 s for $B = 1$ (19 s before); in degree 16 the
   search by height with $B = 1$ takes about 5 minutes, so there `-B 0` (and a larger
   `--max-points` if needed) is the better use of the time.
+* **Generators from subfields** (`--method subfield`, composite degree): for each subfield
+  $F$, try $\alpha = \theta \pm b$ with $\theta$ the root of the LMFDB polynomial or its
+  `rnfpolredbest` root over $F$, and $b$ among the first `--max-b` (1000) elements of
+  $\mathcal{O}_F$ in the order of $T_2$ (a generator $\theta + k\beta$ is what one expects when
+  $\mathcal{O}_K = \mathcal{O}_F[\theta]$ and $\mathcal{O}_F = \mathbb{Z}[\beta]$). A generator found
+  is made canonical as in the search above. It takes well under a second in degree 20, but on
+  the fields in `data/` whose polredabs root is not a generator it finds one for only about
+  5% of them (25 of 230 in degree 6, 42 of 556 in degree 12, 6 of 218 in degree 16, all
+  verified and proved canonical), where the $T_2$ search finds them
+  all; so it is a cheap extra try for the fields that `--method pari` leaves undecided.
 * **Proofs of non-monogenicity** (`--method local`, any degree): with
   $\alpha = \sum x_i \omega_i$, $\mathcal{O}_K = \mathbb{Z}[\alpha]$ iff the index form
   $I(x) = \det(1, \alpha, \dots, \alpha^{n-1})$, of degree $d = n(n-1)/2$, equals $\pm 1$.

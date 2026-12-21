@@ -92,6 +92,17 @@ def search_generator(coeffs, bound=3, max_points=10**5):
     return [int(c) for c in pari.Vecrev(res[0])], bool(res[1])
 
 
+def subfield_generator(coeffs, max_b=1000, max_points=10**5):
+    """Look for a generator of O_K built from a subfield F: theta +- b for b among the
+    first max_b elements of O_F by T2 (mono_subfield_generator in monogenic.gp), then the
+    canonical generator from it as in search_generator. Returns (coeffs, proved) or
+    (None, False) if nothing was found (which does not prove non-monogenicity)."""
+    res = pari("mono_subfield_generator")(pari.nfinit(pari.Polrev(coeffs)), max_b, max_points)
+    if res == 0:
+        return None, False
+    return [int(c) for c in pari.Vecrev(res[0])], bool(res[1])
+
+
 def find_generator(coeffs, bound=3, max_points=10**5):
     """The generator from search_generator (canonical unless more than max_points elements
     had to be checked), or None if the search up to height `bound` found nothing."""

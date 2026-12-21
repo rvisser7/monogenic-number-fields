@@ -255,6 +255,39 @@ mono_box_search(S, G, B) =
   0;
 }
 
+\\ Generators from subfields (--method subfield). For a subfield F of K and theta in
+\\ O_K with K = F(theta), try alpha = theta +- b for the first maxb elements b of O_F
+\\ (sum_{i>=2} c_i zk_F[i], in the order of T2 on F; constants do not change the index),
+\\ for theta the root of nf.pol and the root of rnfpolredbest of its minimal polynomial
+\\ over F (skipped if it is not integral). This is aimed at fields built from smaller ones, where O_K = O_F[theta] and
+\\ O_F = Z[beta] suggest a generator theta + k beta; on most fields the T2 search
+\\ (mono_generator) does better. The first generator found is passed to mono_canonical.
+\\ Returns [minimal polynomial, 1 if proved canonical, else 0], or 0 if none is found
+\\ (which proves nothing).
+mono_subfield_generator(nf, maxb = 1000, maxpts = 10^5) =
+{
+  my(n = poldegree(nf.pol), S, r);
+  if (r = mono_root_generator(nf, maxpts), return(r));
+  if (n < 4 || isprime(n), return(0));
+  S = mono_searchdata(nf);
+  foreach (nfsubfields(nf), gh,
+    my(g = gh[1], h = gh[2], d = poldegree(g), nfF, Th, G, t, V, zkK);
+    if (d == 1 || d == n, next);
+    nfF = nfinit(subst(g, 'x, 'y));
+    Th = [Mod(x, nf.pol), Mod(subst(lift(lift(rnfpolredbest(nfF, mono_relpol(nf, g, h), 1)[2])), 'y, h), nf.pol)];
+    zkK = [Mod(subst(lift(z), 'y, h), nf.pol) | z <- nfF.zk];
+    G = mono_t2mod1(nfF); t = qfminim(G, , 1, 2)[2];
+    until (#V >= maxb || t > 10^40, V = qfminim(G, t, maxb, 2)[3]; t *= 2);
+    S = mono_add_table(S, 2 * #Th * #V);
+    foreach (Th, th,
+      for (k = 0, #V,
+        my(b = if (k, sum(i = 2, d, V[i - 1, k] * zkK[i]), 0));
+        foreach (if (k, [th + b, th - b], [th]), a,
+          my(w = nfalgtobasis(nf, a)[2 .. n]~);
+          if (denominator(w) == 1 && mono_isgen(S, w), return(mono_canonical(nf, mono_elt(nf, w), maxpts)))))));
+  0;
+}
+
 \\ All vectors of 0s and 1s of length m.
 forvec_list(m) = my(L = List()); forvec (r = vector(m, i, [0, 1]), listput(L, r)); Vec(L);
 
