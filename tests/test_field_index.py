@@ -46,6 +46,22 @@ def vp_elt(f, a, p, vD):
 
 
 class TestFieldIndex(unittest.TestCase):
+    def test_small_budget_gives_bounds(self):
+        # The compositum of Dedekind's cubic field and Q(sqrt 2): three primes above 2,
+        # each with e = 2, f = 1 (so two of them share a residue). With a budget of 8
+        # classes a group of two primes (16 classes) is not searched, and
+        # mono_field_index_p used to raise "found no a of index <= 4" instead of giving
+        # up with bounds, so the other algorithm was never tried.
+        nf = pari.nfinit(pari("x^6 - 2*x^5 - x^4 + 20*x^3 - 4*x^2 + 128*x + 4"))
+        self.assertEqual([P[2] for P in pari.idealprimedec(nf, 2)], [2, 2, 2])
+        r = pari("mono_field_index_p")(nf, 2, 8)
+        self.assertEqual((r[1], r[2]), (0, 1))
+        self.assertGreaterEqual(r[0], 3)
+        r = pari("mono_field_index")(nf, 2, 8)
+        self.assertEqual(r[1], 0)
+        self.assertTrue(r[2] <= 3 <= r[0])
+        self.assertEqual(list(pari("mono_field_index")(nf, 2, 10**4)), [3, 1])
+
     def test_dedekind_cubic(self):
         f = pari.Polrev(DEDEKIND)
         self.assertEqual(int(pari.nfdisc(f)), -503)

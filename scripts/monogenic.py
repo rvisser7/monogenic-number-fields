@@ -76,7 +76,13 @@ def root_generates(coeffs, label):
     return int(pari.poldisc(pari.Polrev(coeffs))) == label_disc(label)
 
 
-def search_generator(coeffs, bound=3, max_points=10**5):
+def nf_of(coeffs, nf=None):
+    """nfinit of the polynomial with ascending coeffs, or nf if given (so that the steps
+    for one field can share one nfinit)."""
+    return nf if nf is not None else pari.nfinit(pari.Polrev(coeffs))
+
+
+def search_generator(coeffs, bound=3, max_points=10**5, nf=None):
     """Search for a generator of O_K, K = Q[x]/(f) with f given by ascending coeffs: the
     elements in the order of T2 (at most max_points of them), then, if none of those
     generates O_K, up to height `bound` on the integral basis (bound 0 skips that), and
@@ -85,19 +91,20 @@ def search_generator(coeffs, bound=3, max_points=10**5):
     max_points of them).
     Returns (ascending coefficients of its minimal polynomial, True if it is proved to be
     the canonical generator), or (None, False) if the search found nothing (which does not
-    prove non-monogenicity)."""
-    res = pari("mono_generator")(pari.nfinit(pari.Polrev(coeffs)), bound, max_points)
+    prove non-monogenicity). A field with a common index divisor has no generator, so
+    it is not searched."""
+    res = pari("mono_generator")(nf_of(coeffs, nf), bound, max_points)
     if res == 0:
         return None, False
     return [int(c) for c in pari.Vecrev(res[0])], bool(res[1])
 
 
-def subfield_generator(coeffs, max_b=1000, max_points=10**5):
+def subfield_generator(coeffs, max_b=1000, max_points=10**5, nf=None):
     """Look for a generator of O_K built from a subfield F: theta +- b for b among the
     first max_b elements of O_F by T2 (mono_subfield_generator in monogenic.gp), then the
     canonical generator from it as in search_generator. Returns (coeffs, proved) or
     (None, False) if nothing was found (which does not prove non-monogenicity)."""
-    res = pari("mono_subfield_generator")(pari.nfinit(pari.Polrev(coeffs)), max_b, max_points)
+    res = pari("mono_subfield_generator")(nf_of(coeffs, nf), max_b, max_points)
     if res == 0:
         return None, False
     return [int(c) for c in pari.Vecrev(res[0])], bool(res[1])
@@ -145,7 +152,7 @@ def factor_generator(coeffs):
     return True, [int(c) for c in pari.Vecrev(res)]
 
 
-def obstruction(coeffs, maxp=50, max_points=10**5):
+def obstruction(coeffs, maxp=50, max_points=10**5, nf=None):
     """A proof that O_K is not monogenic, K = Q[x]/(f), or None if none was found:
     "cid p" if p is a common index divisor, "wild p" or "tame p d" if K is Galois and a
     central element of an inertia group above p gives a unit whose norm is not +-1 mod p,
@@ -153,7 +160,7 @@ def obstruction(coeffs, maxp=50, max_points=10**5):
     or "local m1 m2" if the index form takes neither the value 1 mod m1 nor the value -1
     mod m2 (see monogenic.gp). Tries primes up to maxp, skipping moduli that need more
     than max_points evaluations."""
-    res = pari("mono_obstruction")(pari.nfinit(pari.Polrev(coeffs)), maxp, max_points)
+    res = pari("mono_obstruction")(nf_of(coeffs, nf), maxp, max_points)
     if res == 0:
         return None
     return " ".join(str(c) for c in res)

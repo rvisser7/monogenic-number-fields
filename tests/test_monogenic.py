@@ -363,6 +363,26 @@ class TestCanonical(unittest.TestCase):
         f = [int(c) for c in pari.Vecrev(pari.polredabs(pari.Polrev(self.IMPROVED["4.2.214843.1"][0])))]
         self.assertEqual(factor_generator(f), (True, self.IMPROVED["4.2.214843.1"][1]))
 
+    def test_exact_methods_from_other_polynomials(self):
+        # x^3 + x + 1 is not the polredabs polynomial of its field (3.1.31.1, x^3 + x - 1),
+        # though its root generates O_K: the canonical generator is still the polredabs
+        # root (the exact methods used to return the input polynomial).
+        self.assertEqual(cubic_generator([1, 1, 0, 1]), [-1, 1, 0, 1])
+        self.assertEqual(cubic_generator([-1, 1, 0, 1]), [-1, 1, 0, 1])
+        f = pari("x^4 - x^3 - x^2 + x + 1")          # 4.0.117.1
+        g = pari("x^4 + x^3 - x^2 - x + 1")          # the same field, x -> -x
+        self.assertEqual(pari.polredabs(g), f)
+        self.assertEqual(pari.poldisc(g), 117)
+        self.assertEqual(factor_generator([1, -1, -1, 1, 1]), (True, [1, 1, -1, -1, 1]))
+
+    def test_common_index_divisor_skips_search(self):
+        # Q(sqrt -7, sqrt 17, sqrt 41): 2 and 3 are common index divisors, so the search
+        # is skipped (it used to look at every element up to max_points first).
+        f = pari("polredabs(polcompositum(polcompositum(x^2-17, x^2+7)[1], x^2-41)[1])")
+        c = [int(x) for x in pari.Vecrev(f)]
+        self.assertEqual(search_generator(c, 0, 10**5), (None, False))
+        self.assertEqual(obstruction(c), "cid 2")
+
     def test_polredabs_root(self):
         self.assertEqual(canonical_generator([1, 0, -1, 1]), ([1, 0, -1, 1], True))
         # a root generating O_K that is not polredabs: the polredabs root comes first

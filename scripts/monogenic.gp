@@ -190,6 +190,8 @@ mono_generator(nf, B = 3, maxpts = 10^5, t2 = 1) =
 {
   my(r, G, S, w = 0);
   if (r = mono_root_generator(nf, maxpts), return(r));
+  \\ a common index divisor rules out every element at once (and is cheap to find)
+  if (#mono_common_index_divisors(nf), return(0));
   G = mono_t2mod1(nf);
   S = mono_searchdata(nf);
   if (t2, w = mono_t2_search(S, G, maxpts));
@@ -268,7 +270,7 @@ mono_subfield_generator(nf, maxb = 1000, maxpts = 10^5) =
 {
   my(n = poldegree(nf.pol), S, r);
   if (r = mono_root_generator(nf, maxpts), return(r));
-  if (n < 4 || isprime(n), return(0));
+  if (n < 4 || isprime(n) || #mono_common_index_divisors(nf), return(0));
   S = mono_searchdata(nf);
   foreach (nfsubfields(nf), gh,
     my(g = gh[1], h = gh[2], d = poldegree(g), nfF, Th, G, t, V, zkK);
@@ -598,8 +600,12 @@ mono_field_index_p(nf, p, maxcls = 10^6) =
         if (work > maxcls, return([U0, 0, 1]))));
     dp = nd);
   my(S0 = NS - 1);
+  \\ An incomplete group search (more than maxcls classes) gives no upper bound for its
+  \\ group, so the minimum can stay above U0 (which is attained): give up first. The
+  \\ lower bound 1: keep is not empty only if p is a common index divisor (Hensel: some
+  \\ residue degree f has more P than irreducible polynomials of degree f).
+  if (!done, return([min(U0, dp[S0 + 1]), 0, 1]));
   if (dp[S0 + 1] > U0, error("mono_field_index_p: found no a of index <= ", U0));
-  if (!done, return([dp[S0 + 1], 0, 1]));
   [dp[S0 + 1], 1];
 }
 
@@ -800,7 +806,9 @@ mono_cubic_generator(nf) =
 {
   my(I = (x2, x3) -> mono_indexform(nf, [0, x2, x3]~), a, e, s, t, P, th, sols, best = 0, bestkey, al, key);
   if (poldegree(nf.pol) != 3, error("mono_cubic_generator: degree 3 only"));
-  if (mono_index(nf, nfalgtobasis(nf, variable(nf.pol))) == 1, return(nf.pol));
+  \\ the root of a polredabs polynomial comes first; any other root is just one of the
+  \\ solutions below
+  if (polredabs(nf.pol) == nf.pol && mono_index(nf, nfalgtobasis(nf, variable(nf.pol))) == 1, return(nf.pol));
   a = I(1, 0); e = I(0, 1);
   s = I(1, 1) - a - e;            \\ b + c
   t = I(1, -1) - a + e;           \\ c - b
@@ -850,14 +858,14 @@ mono_complete_basis(K) =
 \\ canonical generator (as in mono_generator) as its minimal polynomial, 0 if O_K is
 \\ provably not monogenic, or -1 if the method does not decide (no semidefinite
 \\ quadratic factors, or they leave more than one coordinate free). For quartic
-\\ fields it then tries mono_resolvent_generator (below): exact for every totally
-\\ complex quartic field, and for the others it can prove non-monogenicity.
+\\ fields it then uses mono_resolvent_generator (below), which decides every quartic
+\\ field both ways, with the canonical generator, up to degenerate cases (-1).
 mono_factor_generator(nf) =
 {
   my(n = poldegree(nf.pol), X, Y, J, F, g, G, sg, S, Q = List(), r, free, U, IY, Gp, V, w, xw, p,
      sols = List(), best = 0, bestkey, al, key);
   if (n < 3, return(-1));
-  if (mono_index(nf, nfalgtobasis(nf, variable(nf.pol))) == 1, return(nf.pol));
+  if (polredabs(nf.pol) == nf.pol && mono_index(nf, nfalgtobasis(nf, variable(nf.pol))) == 1, return(nf.pol));
   X = vector(n - 1, i, varlower(Str("mono_x", i + 1)));
   Y = vector(n - 1, i, varlower(Str("mono_y", i + 1)));
   J = mono_indexform_sym(nf, X);
@@ -1074,7 +1082,7 @@ mono_resolvent_generator(nf, X, J, moduli = [2, 4, 8, 16, 32, 3, 9, 27, 5, 25, 7
     foreach (cands, uv,
       my(val = pen[3] * if (pen[2] == oo, uv[2], uv[1] - pen[2] * uv[2]), W);
       if (val <= 0, next);
-      W = qfminim(2 * d * G, floor(2 * d * val), , 0)[3];
+      W = qfminim(2 * d * G, floor(2 * d * val), , 2)[3];   \\ flag 2: flag 0 can miss vectors when the entries are large
       for (k = 1, #W, foreach ([W[, k], -W[, k]], x,
         if (substvec(U, X, Vec(x)) == uv[1] && substvec(V, X, Vec(x)) == uv[2], listput(sols, x))))),
     foreach (cands, uv,

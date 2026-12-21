@@ -362,13 +362,14 @@ def main():
                         if args.show_proofs and gen is None:
                             print("%s: not monogenic, factored index form" % label, file=sys.stderr, flush=True)
                 elif method in ("pari", "subfield", "local"):
-                    gen, proved = search_generator(coeffs, args.bound, args.max_points) if method == "pari" \
-                        else subfield_generator(coeffs, args.max_b, args.max_points) if method == "subfield" \
+                    nf = pari.nfinit(pari.Polrev(coeffs))  # one nfinit for the search and the proof
+                    gen, proved = search_generator(coeffs, args.bound, args.max_points, nf) if method == "pari" \
+                        else subfield_generator(coeffs, args.max_b, args.max_points, nf) if method == "subfield" \
                         else (None, False)
                     if gen is not None and not proved:
                         skipped["generators not proved canonical (more than --max-points elements to check)"] += 1
                         print("NOT PROVED CANONICAL %s: %s" % (label, format_coeffs(gen)), file=sys.stderr, flush=True)
-                    proof = obstruction(coeffs, args.maxp, args.max_points) if gen is None else None
+                    proof = obstruction(coeffs, args.maxp, args.max_points, nf) if gen is None else None
                     if gen is not None:
                         batch[label] = (label, 1, gen)
                         found[1] += 1
