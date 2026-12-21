@@ -70,6 +70,8 @@ def log_name(n, args):
 
 def run_jobs(jobs, parallel, log_dir=LOG_DIR, scripts_dir=SCRIPTS_DIR, out=sys.stdout):
     """Run the jobs, at most `parallel` at a time. Returns the exit code of each job."""
+    if parallel < 1:
+        raise ValueError("parallel must be at least 1, not %r" % parallel)
     for args in jobs:
         if not os.path.isfile(os.path.join(scripts_dir, args[0])):
             raise SystemExit(f"no such script: {os.path.join(scripts_dir, args[0])}")
@@ -124,6 +126,8 @@ def main():
     parser.add_argument("--log-dir", default=LOG_DIR, help="where the logs go (default logs/)")
     parser.add_argument("--dry-run", action="store_true", help="only list the jobs")
     args = parser.parse_args()
+    if args.parallel < 1:
+        parser.error("--parallel must be at least 1")
 
     jobs = read_jobs(args.jobs)
     if args.dry_run:

@@ -31,19 +31,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from monogenic import (canonical_generator, cubic_generator, data_path, factor_generator,
                        format_coeffs, is_polredabs, merge_data, pari, read_data)
 from progress import Progress, fmt_time
-
-
-def parse_degrees(s):
-    out = []
-    for part in s.split(","):
-        lo, _, hi = part.partition("-")
-        out += range(int(lo), int(hi or lo) + 1)
-    return sorted(set(d for d in out if d >= 3))
-
-
-def parse_int(s):
-    """An integer, also written as 10^6 or 2*10^6."""
-    return int(pari(s))
+from cli import parse_degrees, parse_int, parse_shard, shard_of
 
 
 def exact_generator(n, coeffs):
@@ -64,7 +52,8 @@ def main():
     parser.add_argument("--degrees", required=True, help="e.g. 5-7 or 4,6")
     parser.add_argument("--min-disc", type=parse_int, help="smallest |disc|, e.g. 10^6")
     parser.add_argument("--max-disc", type=parse_int, help="largest |disc|, e.g. 10^8")
-    parser.add_argument("--shard", default="0/1", help="i/k: only every k-th row, from the i-th")
+    parser.add_argument("--shard", type=parse_shard, default="0/1",
+                        help="i/k: only the rows in shard i of k (by their label)")
     parser.add_argument("--max-points", type=parse_int, default=10**5,
                         help="the most elements to check for one field (default 10^5)")
     parser.add_argument("--batch", type=int, default=1000,
@@ -75,9 +64,9 @@ def main():
                         help="when not on a terminal, how often to print progress (default 30)")
     args = parser.parse_args()
 
-    shard, nshards = (int(x) for x in args.shard.split("/"))
+    shard, nshards = args.shard
     progress = Progress(every=args.progress_every)
-    for n in parse_degrees(args.degrees):
+    for n in [d for d in parse_degrees(args.degrees) if d >= 3]:
         path = data_path(n)
         if not os.path.exists(path):
             continue
@@ -89,7 +78,7 @@ def main():
                     or args.max_disc is not None and disc > args.max_disc:
                 continue
             rows.append((label, coeffs))
-        rows = rows[shard::nshards]
+        rows = [row for row in rows if nshards == 1 or shard_of(row[0], nshards) == shard]
         # each new generator is computed from the stored one, so it must define the same field
         stored = dict(rows)
         count, batch, merged = Counter(), {}, Counter()

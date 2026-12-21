@@ -15,11 +15,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from monogenic import data_path, merge_data, pari
-
-
-def parse_int(s):
-    """An integer, also written as 10^6 or 2*10^6."""
-    return int(pari(s))
+from cli import parse_int
 
 
 def quadratic_rows(min_disc, max_disc):

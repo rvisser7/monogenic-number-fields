@@ -85,9 +85,20 @@ parallel.
 LMFDB fields are read in the order of |disc| (then label), --chunk at a time, and when
 the connection to the LMFDB is lost the script reconnects and goes on where it was
 (see lmfdb_fields.py), so long runs survive it. The progress lines name the last field
-checked; to resume a run that stopped anyway, start it again with --min-disc set to
-that field's |disc| (the few fields with that |disc| done before are done again, which
-changes nothing), and with --only-new if the method writes a row for every field.
+checked ("at ...") and the last field up to which every row is in the data file ("saved
+up to ...": the rows are only written every --batch fields). To resume a run that
+stopped, start it again with --min-disc set to the |disc| of the "saved up to" field
+(not the "at" field: the fields between them were checked but their rows were not
+written yet; the few fields with that |disc| done before are done again, which changes
+nothing), and with --only-new if the method writes a row for every field. On Ctrl-C or
+an error the rows checked so far are written first, and the last line says where to
+resume. (Runs resumed from an "at" field before this was fixed may have skipped a few
+fields: one more pass with --only-new and no --min-disc finds them.)
+
+--shard i/k splits the fields by a hash of the label, so a shard is the same set of
+fields whatever --min-disc a run (or a resumed run) starts with. (It used to go by the
+position of the field in the query, which changes with --min-disc; do not resume a
+sharded pass started before that change with the new shards: start it again.)
 
 Needs cypari2: pip install cypari2, or run with sage -python. To get lmfdb-lite in Sage:
     sage -pip install -U "lmfdb-lite[pgbinary] @ git+https://github.com/roed314/lmfdb-lite.git"
@@ -117,29 +128,12 @@ from collections import Counter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from monogenic import (NULL, cubic_generator, data_path, factor_generator, format_coeffs, search_generator, subfield_generator,
-                       merge_data, obstruction, parse_coeffs, read_data, root_generates)
+                       is_polredabs, merge_data, obstruction, pari, parse_coeffs, read_data, root_generates)
+from cli import parse_degrees, parse_int, parse_shard, shard_of
 from lmfdb_fields import CHUNK, count_fields, search_fields
 from progress import Progress, fmt_time
 
 MAGMA_SCRIPT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "magma", "monogenic.m")
-
-
-def parse_degrees(s):
-    out = []
-    for part in s.split(","):
-        lo, _, hi = part.partition("-")
-        out += range(int(lo), int(hi or lo) + 1)
-    return sorted(set(d for d in out if d >= 2))
-
-
-def parse_int(s):
-    """An integer, also written as 10^6 or 1e6."""
-    if s is None:
-        return None
-    if "^" in s:
-        b, e = s.split("^")
-        return int(b) ** int(e)
-    return int(float(s)) if "e" in s.lower() else int(s)
 
 
 def db_rows(degree, args):
@@ -162,7 +156,12 @@ def db_rows(degree, args):
 
 
 def file_rows(path, degree, args):
+    """(total, iterator of (label, coeffs)) for the fields of this degree in a file of
+    label|coeffs lines. Every method assumes the polynomial is the LMFDB (polredabs) one,
+    e.g. its root comes first in the canonical order, so other polynomials are replaced
+    by their polredabs polynomial."""
     rows = []
+    changed = 0
     with open(path) as f:
         for line in f:
             cells = line.strip().split("|")
@@ -176,7 +175,14 @@ def file_rows(path, degree, args):
                 continue
             if args.max_disc is not None and disc_abs > args.max_disc:
                 continue
-            rows.append((label, parse_coeffs(cells[1])))
+            coeffs = parse_coeffs(cells[1])
+            if not is_polredabs(coeffs):
+                coeffs = [int(c) for c in pari.Vecrev(pari.polredabs(pari.Polrev(coeffs)))]
+                changed += 1
+            rows.append((label, coeffs))
+    if changed:
+        print("%s: %d polynomials of degree %d are not polredabs, so were replaced by their "
+              "polredabs polynomial" % (path, changed, degree), file=sys.stderr, flush=True)
     return len(rows), iter(rows)
 
 
@@ -231,7 +237,9 @@ def main():
                              "canonical (default 10^5)")
     parser.add_argument("--show-proofs", action="store_true",
                         help="print the proof found for each field marked -1 by pari, subfield, local or factor")
-    parser.add_argument("--shard", default="0/1", help="i/k: only every k-th field, from the i-th")
+    parser.add_argument("--shard", type=parse_shard, default="0/1",
+                        help="i/k: only the fields in shard i of k (by their label, so the same "
+                             "fields whatever --min-disc is)")
     parser.add_argument("--only-new", action="store_true",
                         help="skip fields that already have a row in the data files")
     parser.add_argument("--lmfdb-monogenic", action="store_true",
@@ -258,7 +266,7 @@ def main():
                         help="when not on a terminal, how often to print progress (default 30)")
     args = parser.parse_args()
 
-    shard, nshards = (int(x) for x in args.shard.split("/"))
+    shard, nshards = args.shard
     progress = Progress(every=args.progress_every)
 
     if args.lmfdb_index and args.method != "polredabs":
@@ -272,7 +280,7 @@ def main():
     if args.lmfdb_monogenic and args.recheck_generators:
         sys.exit("--lmfdb-monogenic skips the fields with a generator, so it excludes --recheck-generators")
 
-    for n in parse_degrees(args.degrees):
+    for n in [d for d in parse_degrees(args.degrees) if d >= 2]:
         method = args.method or ("magma" if n <= 4 else "pari")
         if n == 2 and method != "polredabs":
             continue  # see generate_quadratic.py
@@ -313,61 +321,87 @@ def main():
             batch.clear()
             polys.clear()
 
-        for i, (label, coeffs) in enumerate(rows):
-            if i % nshards != shard or label in done_before:
-                continue
-            if recheck:
-                prev = old.get(label)
-                if not (prev and (args.recheck_negative and prev[1] == -1 or
-                                  args.recheck_generators and prev[1] == 1 and prev[2] != coeffs)):
+        # Every field up to `saved` (in the order read) has its row in the data file, so a
+        # run that stops can be started again from there (--min-disc its |disc|); `done` is
+        # the last field finished, whose row may still be in the batch.
+        saved = done = None
+        try:
+            for i, (label, coeffs) in enumerate(rows):
+                if nshards > 1 and shard_of(label, nshards) != shard or label in done_before:
                     continue
-            if args.lmfdb_monogenic and old.get(label, (label, 0))[1] == 1:
-                continue  # we already have a generator
-            checked += 1
-            if method != "polredabs":  # (a polredabs row is the LMFDB polynomial itself)
-                polys[label] = coeffs
-            if method == "magma":
-                todo.append((label, coeffs))
-            elif method == "polredabs" and root_generates(coeffs, label):
-                found[1] += 1
-                row = (label, 1, coeffs)
-                prev = old.get(label)
-                if prev == row:
-                    skipped["already there"] += 1
-                else:
-                    # merge_data settles a -1 (a conflict) and another generator (rule 1)
-                    batch[label] = row
-            elif method == "thue":
-                gen = cubic_generator(coeffs)
-                batch[label] = (label, 1, gen) if gen is not None else (label, -1, None)
-                found[1 if gen is not None else -1] += 1
-            elif method == "factor":
-                decided, gen = factor_generator(coeffs)
-                if decided:
+                if recheck:
+                    prev = old.get(label)
+                    if not (prev and (args.recheck_negative and prev[1] == -1 or
+                                      args.recheck_generators and prev[1] == 1 and prev[2] != coeffs)):
+                        continue
+                if args.lmfdb_monogenic and old.get(label, (label, 0))[1] == 1:
+                    continue  # we already have a generator
+                checked += 1
+                if method != "polredabs":  # (a polredabs row is the LMFDB polynomial itself)
+                    polys[label] = coeffs
+                if method == "magma":
+                    todo.append((label, coeffs))
+                elif method == "polredabs" and root_generates(coeffs, label):
+                    found[1] += 1
+                    row = (label, 1, coeffs)
+                    prev = old.get(label)
+                    if prev == row:
+                        skipped["already there"] += 1
+                    else:
+                        # merge_data settles a -1 (a conflict) and another generator (rule 1)
+                        batch[label] = row
+                elif method == "thue":
+                    gen = cubic_generator(coeffs)
                     batch[label] = (label, 1, gen) if gen is not None else (label, -1, None)
                     found[1 if gen is not None else -1] += 1
-                    if args.show_proofs and gen is None:
-                        print("%s: not monogenic, factored index form" % label, file=sys.stderr, flush=True)
-            elif method in ("pari", "subfield", "local"):
-                gen, proved = search_generator(coeffs, args.bound, args.max_points) if method == "pari" \
-                    else subfield_generator(coeffs, args.max_b, args.max_points) if method == "subfield" \
-                    else (None, False)
-                if gen is not None and not proved:
-                    skipped["generators not proved canonical (more than --max-points elements to check)"] += 1
-                    print("NOT PROVED CANONICAL %s: %s" % (label, format_coeffs(gen)), file=sys.stderr, flush=True)
-                proof = obstruction(coeffs, args.maxp, args.max_points) if gen is None else None
-                if gen is not None:
-                    batch[label] = (label, 1, gen)
-                    found[1] += 1
-                elif proof is not None:
-                    batch[label] = (label, -1, None)
-                    found[-1] += 1
-                    if args.show_proofs:
-                        print("%s: not monogenic, %s" % (label, proof), file=sys.stderr, flush=True)
-            if checked % batch_size == 0:
-                flush()
-            progress(i + 1, total, ", %d monogenic, %d not, at %s" % (found[1], found[-1], label))
-        flush()
+                elif method == "factor":
+                    decided, gen = factor_generator(coeffs)
+                    if decided:
+                        batch[label] = (label, 1, gen) if gen is not None else (label, -1, None)
+                        found[1 if gen is not None else -1] += 1
+                        if args.show_proofs and gen is None:
+                            print("%s: not monogenic, factored index form" % label, file=sys.stderr, flush=True)
+                elif method in ("pari", "subfield", "local"):
+                    gen, proved = search_generator(coeffs, args.bound, args.max_points) if method == "pari" \
+                        else subfield_generator(coeffs, args.max_b, args.max_points) if method == "subfield" \
+                        else (None, False)
+                    if gen is not None and not proved:
+                        skipped["generators not proved canonical (more than --max-points elements to check)"] += 1
+                        print("NOT PROVED CANONICAL %s: %s" % (label, format_coeffs(gen)), file=sys.stderr, flush=True)
+                    proof = obstruction(coeffs, args.maxp, args.max_points) if gen is None else None
+                    if gen is not None:
+                        batch[label] = (label, 1, gen)
+                        found[1] += 1
+                    elif proof is not None:
+                        batch[label] = (label, -1, None)
+                        found[-1] += 1
+                        if args.show_proofs:
+                            print("%s: not monogenic, %s" % (label, proof), file=sys.stderr, flush=True)
+                done = label
+                if checked % batch_size == 0:
+                    flush()
+                    saved = label
+                progress(i + 1, total, ", %d monogenic, %d not, at %s%s"
+                         % (found[1], found[-1], label, "" if args.print else
+                            ", nothing saved yet" if saved is None else ", saved up to %s" % saved))
+            flush()
+            saved = done
+        except BaseException:
+            # Keep the rows computed so far (Ctrl-C, an error in a field, a lost connection),
+            # then stop as before. Magma's pending fields are not run.
+            todo.clear()
+            if not args.print:
+                try:
+                    if batch:
+                        flush()
+                    if method != "magma":
+                        saved = done
+                except Exception as err:
+                    print("could not save the last batch: %s" % err, file=sys.stderr, flush=True)
+                print("stopped in degree %d; %s" % (n, "nothing saved yet" if saved is None else
+                      "every field up to %s is saved: resume with --min-disc %s" % (saved, saved.split(".")[2])),
+                      file=sys.stderr, flush=True)
+            raise
         print("degree %d: %d fields checked, %d monogenic, %d not monogenic, %d undecided"
               % (n, checked, found[1], found[-1], checked - found[1] - found[-1])
               + ("; %d added, %d replaced, %d kept" % (merged["added"], merged["replaced"], merged["kept"])

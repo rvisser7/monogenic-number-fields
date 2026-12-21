@@ -22,19 +22,14 @@ import os
 import re
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from cli import parse_degrees  # noqa: E402
+
 DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
 HEADERS = ("label|monogenic|monogenic_coeffs\ntext|smallint|numeric[]\n\n",
            "label|monogenic|zk_coeffs\ntext|smallint|numeric[]\n\n")
 EXPORT_HEADER = "label|monogenic_coeffs\ntext|numeric[]\n\n"
 NULL = r"\N"
-
-
-def parse_degrees(s):
-    out = []
-    for part in s.split(","):
-        lo, _, hi = part.partition("-")
-        out += range(int(lo), int(hi or lo) + 1)
-    return set(out)
 
 
 def label_key(label):

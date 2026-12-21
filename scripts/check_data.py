@@ -48,14 +48,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from monogenic import (DATA_DIR, canonical_generator, cubic_generator, is_polredabs, factor_generator, find_generator, obstruction, format_data, generator_key, is_smaller, label_disc,
                        format_coeffs, label_key, locked, pari, parse_coeffs, read_data, write_data)
 from progress import Progress
-
-
-def parse_degrees(s):
-    out = []
-    for part in s.split(","):
-        lo, _, hi = part.partition("-")
-        out += range(int(lo), int(hi or lo) + 1)
-    return set(out)
+from cli import parse_degrees
 
 
 def db_fields(labels, batch=1000):

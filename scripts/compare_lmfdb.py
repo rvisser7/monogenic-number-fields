@@ -68,6 +68,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from monogenic import DATA_DIR, NULL, data_path, format_coeffs, label_key, parse_coeffs, read_data
 from lmfdb_fields import count_fields, get_db, search_fields
 from progress import fmt_time
+from cli import parse_degrees, parse_int  # noqa: F401 (also used by check_lmfdb_*.py)
 
 UNKNOWN = (0, None)
 
@@ -89,22 +90,6 @@ class Log:
     def tick(self, msg):
         if time.time() - self.last >= self.every:
             self.say(msg)
-
-
-def parse_degrees(s):
-    out = []
-    for part in s.split(","):
-        lo, _, hi = part.partition("-")
-        out += range(int(lo), int(hi or lo) + 1)
-    return sorted(set(out))
-
-
-def parse_int(s):
-    """An integer, also written as 10^6 or 1e6."""
-    if "^" in s:
-        b, e = s.split("^")
-        return int(b) ** int(e)
-    return int(float(s)) if "e" in s.lower() else int(s)
 
 
 class DiscRange:

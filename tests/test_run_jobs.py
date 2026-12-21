@@ -32,6 +32,12 @@ class TestRunJobs(unittest.TestCase):
             fh.write(text)
         return path
 
+    def test_parallel_must_be_positive(self):
+        # --parallel 0 used to wait for a free slot forever
+        for parallel in (0, -1):
+            with self.assertRaises(ValueError):
+                run_jobs([["job.py"]], parallel, self.logs, self.scripts, out=io.StringIO())
+
     def test_read_jobs(self):
         path = self.write_jobs("# a comment\n\nfind_generators.py --degrees 5 -B 4  # five\n"
                                "  find_generators.py --degrees 6 -B 3\n")
