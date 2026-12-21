@@ -235,6 +235,9 @@ def main():
                         help="pari, local: skip a modulus needing more evaluations; pari: the most "
                              "elements checked in the search by T2, and to prove a generator is "
                              "canonical (default 10^5)")
+    parser.add_argument("--proofs", metavar="FILE",
+                        help="append label|method|proof to FILE for each field found not monogenic "
+                             "(e.g. 5.1.140625.1|local|local 25 25), to keep the certificates of the -1 rows")
     parser.add_argument("--show-proofs", action="store_true",
                         help="print the proof found for each field marked -1 by pari, subfield, local or factor")
     parser.add_argument("--shard", type=parse_shard, default="0/1",
@@ -303,10 +306,21 @@ def main():
         checked = 0
         progress.start("degree %d, %s" % (n, method))
 
+        def record_proof(label, how, proof):
+            """--show-proofs and --proofs: why a field is not monogenic."""
+            if args.show_proofs:
+                print("%s: not monogenic, %s" % (label, proof), file=sys.stderr, flush=True)
+            if args.proofs:
+                with open(args.proofs, "a") as fh:
+                    fh.write("%s|%s|%s\n" % (label, how, proof))
+
         def flush():
             if method == "magma" and todo:
                 rows = run_magma(todo, args.magma)
                 found.update(row[1] for row in rows.values())
+                for row in rows.values():
+                    if row[1] == -1:
+                        record_proof(row[0], "magma", "IndexFormEquation has no solution")
                 batch.update(rows)
                 todo.clear()
             for row in batch.values():
@@ -354,13 +368,15 @@ def main():
                     gen = cubic_generator(coeffs)
                     batch[label] = (label, 1, gen) if gen is not None else (label, -1, None)
                     found[1 if gen is not None else -1] += 1
+                    if gen is None:
+                        record_proof(label, "thue", "the index form equation (Thue) has no solution")
                 elif method == "factor":
                     decided, gen = factor_generator(coeffs)
                     if decided:
                         batch[label] = (label, 1, gen) if gen is not None else (label, -1, None)
                         found[1 if gen is not None else -1] += 1
-                        if args.show_proofs and gen is None:
-                            print("%s: not monogenic, factored index form" % label, file=sys.stderr, flush=True)
+                        if gen is None:
+                            record_proof(label, "factor", "the index form equation has no solution")
                 elif method in ("pari", "subfield", "local"):
                     nf = pari.nfinit(pari.Polrev(coeffs))  # one nfinit for the search and the proof
                     gen, proved = search_generator(coeffs, args.bound, args.max_points, nf) if method == "pari" \
@@ -376,8 +392,7 @@ def main():
                     elif proof is not None:
                         batch[label] = (label, -1, None)
                         found[-1] += 1
-                        if args.show_proofs:
-                            print("%s: not monogenic, %s" % (label, proof), file=sys.stderr, flush=True)
+                        record_proof(label, method, proof)
                 done = label
                 if checked % batch_size == 0:
                     flush()

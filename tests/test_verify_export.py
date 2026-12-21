@@ -14,6 +14,8 @@ try:
     import sage.all  # noqa: F401
     from verify_export import check, label_disc
 except ImportError:
+    if os.environ.get("REQUIRE_SAGE"):  # the Sage job in CI: do not skip
+        raise
     sage = None
 
 # The two cyclic cubic fields of conductor 63, both of discriminant 3969 (nflist("C3", 3969)).

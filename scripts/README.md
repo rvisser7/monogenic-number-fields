@@ -12,7 +12,7 @@ This folder contains all the scripts to work with monogenic number fields.
   the fields whose LMFDB `index` column is 1. That column is the index of the field (the gcd of
   $[\mathcal{O}_K : \mathbb{Z}[\alpha]]$ over all $\alpha$, see below), so this skips just the
   fields with a common index divisor, which are never monogenic.
-* **Magma** ([`magma/monogenic.m`](magma/monogenic.m)): `IndexFormEquation(O, 1)` returns all
+* **Magma** ([`magma/monogenic.m`](../magma/monogenic.m)): `IndexFormEquation(O, 1)` returns all
   generators up to equivalence for fields of degree at most 4, so it decides monogenicity and finds
   the canonical $\alpha$ exactly. See the
   [Magma handbook](https://magma.maths.usyd.edu.au/magma/handbook/text/418).
@@ -60,7 +60,7 @@ This folder contains all the scripts to work with monogenic number fields.
   never contradicts a row in `data/` or the search. A field takes from a few milliseconds to a
   few seconds (about 0.3 s on average here). The method returns "undecided" only in degenerate cases
   (e.g. a degenerate conic), which have not occurred.
-* **PARI brute force** ([`scripts/monogenic.gp`](scripts/monogenic.gp)): search
+* **PARI brute force** ([`scripts/monogenic.gp`](monogenic.gp)): search
   $\alpha = \sum_{i \ge 2} c_i \omega_i$ over the LLL-reduced integral basis, in two orders.
   First by $T_2$: all $\alpha$ with $Q(\alpha) \le t$ (the quadratic form of *Proving a generator
   is canonical* below, enumerated with `qfminim`) for growing $t$, until one generates
@@ -71,7 +71,8 @@ This folder contains all the scripts to work with monogenic number fields.
   exists; these are about $(2B+1)^{n-1}/2$ elements, so in high degree this is slow even for
   $B = 1$. Either way the best generator found, $\alpha$, is then made canonical with a proof (see
   *Proving a generator is canonical* below). This works in any degree but can only show that a
-  field *is* monogenic. When it finds nothing, the tests below are tried.
+  field *is* monogenic. Fields with a common index divisor (see below) are not searched, since
+  that rules out every element at once. When it finds nothing, the tests below are tried.
 
   Each element is tested cheaply first: $p \mid [\mathcal{O}_K : \mathbb{Z}[\alpha]]$ only
   depends on $\alpha \bmod p$, so a table of the $2^{n-1}$ classes mod 2 says which ones can
@@ -158,11 +159,12 @@ sage -python scripts/find_generators.py --degrees 5-8 --method local --only-new 
 sage -python scripts/find_generators.py --degrees 4 --method factor --only-new   # exact, no Magma
 sage -python scripts/find_generators.py --degrees 6 --method pari --lmfdb-monogenic -B 4  # LMFDB says monogenic, no generator here yet
 sage -python scripts/run_jobs.py jobs.txt --parallel 4               # run the jobs in jobs.txt in parallel (see below)
-python3 scripts/merge.py rows.txt [--replace]                       # merge rows from a manual Magma run
+python3 scripts/merge.py rows.txt --fields fields.txt [--replace]  # merge rows from a manual Magma run (or --lmfdb)
 python3 scripts/check_data.py [--fix]                               # validate every data/degree<n>.txt
 python3 scripts/canonicalize.py --degrees 5-7                       # replace stored generators by the canonical ones
 sage -python scripts/check_data.py --source db --cross-check 2      # also against the LMFDB and the PARI search
 sage -python scripts/check_data.py --source db --reprove            # redo degrees 3, 4 exactly (Thue; --method factor, slow), proofs for -1 rows
+sage -python scripts/check_data.py --source db --reprove --strict   # ... and fail on -1 rows without a PARI proof (unproved_negatives.txt)
 sage -python scripts/compare_lmfdb.py --write compare/              # compare with nf_fields.monogenic in the LMFDB (+ compare/monogenic_update.txt)
 sage -python scripts/check_lmfdb_zk.py --degrees 4 --write zk.txt      # check the LMFDB integral bases (zk, index)
 sage -python scripts/check_lmfdb_inessential.py --degrees 2-47 --write inessential.txt   # check the LMFDB inessential primes and index
@@ -182,7 +184,9 @@ label, that Q(alpha) is the LMFDB field (the LMFDB polynomial has a root in Q[x]
 PARI and checked exactly by Sage), and that disc(f) equals disc(K), both in the LMFDB and in
 the label. Since disc(f) = [O_K : Z[alpha]]^2 disc(K), this proves O_K = Z[alpha]. It reads the
 fields from the LMFDB (`lmfdb` or lmfdb-lite), or with `--fields` from a file of
-`label|[coeffs]` lines; `--no-fields` skips the isomorphism check. Every failing row is printed
+`label|[coeffs]` lines; `--no-fields` skips the isomorphism check, and checks instead that
+$\mathbb{Z}[\alpha]$ is the ring of integers of $\mathbb{Q}(\alpha)$ (`nfdisc`), since the
+discriminant of the label alone does not show it. Every failing row is printed
 as `label|reason`. It takes about 3 hours for the whole export (mostly degrees 2-7, a few ms per
 field; about 1-3 s per field in degree 40-47); split the file to run it in parallel.
 
@@ -190,6 +194,7 @@ field; about 1-3 s per field in degree 40-47); split the file to run it in paral
 [lmfdb-lite](https://github.com/roed314/lmfdb-lite):
 `sage -pip install -U "lmfdb-lite[pgbinary] @ git+https://github.com/roed314/lmfdb-lite.git"`)
 and merges its results into `data/` every `--batch` fields. Runs can be split with `--shard i/k`
+(by a hash of the label, so a shard does not change with `--min-disc`)
 or discriminant ranges and run in parallel; `--only-new` skips fields that already have a row.
 Each merge locks the data file (through `data/degree<n>.txt.lock`, with `flock`), so parallel
 runs on the same degree take turns instead of dropping each other's rows, and the file is
@@ -204,8 +209,13 @@ connection is lost (e.g. `SSL error: unexpected eof while reading` or `the conne
 after some hours), the script reconnects and runs the query again, waiting 10 s, 20 s, 40 s, ...
 (at most 10 minutes, about 40 minutes in all) between tries, and goes on where it was, without
 skipping or repeating a field. The progress lines of `find_generators.py` end with the last
-field checked; to resume a run that stopped anyway, run it again with `--min-disc` set to that
-field's |disc| (a few fields with that |disc| are done again, which changes nothing).
+field checked (`at ...`) and the last field up to which every row is written to `data/`
+(`saved up to ...`; rows are written every `--batch` fields). To resume a run that stopped
+anyway, run it again with `--min-disc` set to the |disc| of the `saved up to` field, not the
+`at` field (a few fields with that |disc| are done again, which changes nothing). On Ctrl-C or
+an error the rows checked so far are written first, and the last line says where to resume.
+Runs resumed from an `at` field before this was fixed may have skipped some fields; one more
+pass with `--only-new` and no `--min-disc` finds them.
 
 To run several jobs at once, e.g. the search in each degree with its own bound, list them in a
 jobs file, one per line (a script in `scripts/` and its arguments; `#` starts a comment), and
@@ -234,7 +244,7 @@ $T_2(\beta) \le T_2(\alpha)$ also has $Q(\beta) \le T_2(\alpha)$, where
 $Q(\beta) = T_2(\beta) - \operatorname{Tr}(\beta)^2/n = \min_{s \in \mathbb{R}} T_2(\beta + s)$ is a
 positive definite quadratic form on $\mathcal{O}_K/\mathbb{Z}$ (in the coordinates
 $x_2, \dots, x_n$ on the integral basis, since $\omega_1 = 1$). So `mono_canonical` in
-[`scripts/monogenic.gp`](scripts/monogenic.gp) lists all $x$ with $Q(x) \le T_2(\alpha)$ (`qfminim`,
+[`scripts/monogenic.gp`](monogenic.gp) lists all $x$ with $Q(x) \le T_2(\alpha)$ (`qfminim`,
 one of each pair $\pm x$), keeps those with $[\mathcal{O}_K : \mathbb{Z}[\alpha]] = 1$, replaces each
 by the best of $\pm\beta + k$ ($k \in \mathbb{Z}$, as `mono_normalize` does for every generator), and
 takes the first in the canonical order: that is the canonical generator, with a proof. If more than
@@ -257,8 +267,13 @@ is not monogenic, but a generator is a certificate that anyone can check. So whe
 says 1 and the stored row says -1, or the other way round, the merge (`find_generators.py` with
 any method, and `merge.py`) checks the generator independently, with or without `--replace`: PARI
 computes the ring of integers of the field it defines (`nfdisc`, factoring the discriminant
-completely) and checks that $[\mathcal{O}_K : \mathbb{Z}[\alpha]] = 1$ and that the discriminant
-matches the label. If it passes, the 1 row is written or kept; otherwise the -1 row is. Either way
+completely) and checks that $[\mathcal{O}_K : \mathbb{Z}[\alpha]] = 1$, that the discriminant
+matches the label, and that $\mathbb{Q}(\alpha)$ is the field with that label (isomorphic to the
+LMFDB polynomial: different fields can have the same discriminant, e.g. 3.3.3969.1 and 3.3.3969.2).
+If it passes, the 1 row is written or kept; otherwise the -1 row is. `merge.py` needs the LMFDB
+polynomials for this (`--fields` or `--lmfdb`); without them such conflicts are logged as
+`UNSETTLED` and the stored row is kept. A label that occurs more than once in the rows given to
+`merge.py` is merged one row at a time by these rules, so the order of the rows does not matter. Either way
 the conflict is printed as `CONFLICT ...` and appended to `conflicts.txt`, with the time, both rows
 and the command that produced the new one, so it can be reported (e.g. to Magma) or looked at
 again. To search again for generators of every field marked -1:

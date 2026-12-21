@@ -133,6 +133,16 @@ class TestResume(unittest.TestCase):
                 got += labels
             self.assertEqual(len(got), len(set(got)))
 
+    def test_proofs_file(self):
+        # --proofs keeps a certificate line for every field found not monogenic
+        with open(self.fields, "w") as fh:
+            fh.write("3.1.23.1|[1,0,-1,1]\n3.1.503.1|[8,2,-1,1]\n")   # Dedekind's cubic: -1
+        proofs = os.path.join(self.tmp.name, "proofs.txt")
+        labels, _ = self.run_script("--method", "thue", "--proofs", proofs)
+        self.assertEqual(labels, ["3.1.23.1", "3.1.503.1"])
+        with open(proofs) as fh:
+            self.assertEqual(fh.read(), "3.1.503.1|thue|the index form equation (Thue) has no solution\n")
+
     def test_input_not_polredabs(self):
         # x^3 + x + 1 and x^3 + x - 1 define the same field (disc -31), and both roots
         # generate O_K; the canonical one is the root of the polredabs polynomial
