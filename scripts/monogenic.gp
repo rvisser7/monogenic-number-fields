@@ -641,10 +641,62 @@ mono_local_signs(nf, T, p, m, maxpts = 10^5) =
   [plus, minus];
 }
 
+\\ (2b) Central ramification (a congruence of M.-N. Gras, Progr. Math. 63, 1986). Let K
+\\ be Galois with group G, P a prime above p and s != 1 an element of the inertia group
+\\ G_0(P) that is central in G (for K abelian: any s != 1 in G_0(P)). If O_K = Z[t], then
+\\ for k prime to the order of s, v_k = (t - s^k t) / (t - s t) is a unit: Z_p[t] is the
+\\ completion at every prime, so v(t - g t) = i_G(g) there (Serre, Local Fields IV.1), and
+\\ s, s^k lie in the same ramification groups. If s(pi) = w pi mod P^2 (pi a uniformizer),
+\\ then v_k = c_k mod P with
+\\   c_k = k                         if w = 1, i.e. s is in G_1(P) (wild),
+\\   c_k = (1 - w^k) / (1 - w)       otherwise (w a primitive d-th root of unity, d > 1),
+\\ since s^k t - t = y + s y + ... + s^(k-1) y with y = s t - t (and s fixes the
+\\ Teichmueller lifts). Every conjugate g(v_k) is the same ratio for the generator g(t)
+\\ (s is central), so +-1 = N(v_k) = c_k^n mod P. Hence O_K is not monogenic if
+\\ c_k^(2n) != 1 for some k: in the wild case iff p - 1 does not divide 2n, in the tame
+\\ case only possible for d = 5 or d > 6 (d divides n, and for d = 2, 3, 4, 6 every c_k
+\\ is a d-th root of unity up to sign). Returns ["wild", p] or ["tame", p, d] (or 0).
+\\ galoisinit is only tried if all the primes above the largest ramified p have the same
+\\ e and f; it returns 0 for non-Galois fields (and an error for the rare groups that are
+\\ not weakly super solvable: then this returns 0 too).
+mono_central_ramification(nf) =
+{
+  my(n = poldegree(nf.pol), fa = nfdiscfactors(nf)[2][, 1], gal, id, Z, auts);
+  if (n < 5 || !#fa, return(0));
+  if (#Set([[P.e, P.f] | P <- idealprimedec(nf, fa[#fa])]) > 1, return(0));  \\ not Galois
+  gal = iferr(galoisinit(nf), E, 0);
+  if (gal == 0, return(0));
+  id = Vecsmall([1 .. n]); Z = List();
+  foreach (gal.group, g,
+    if (g == id, next);
+    my(central = 1);
+    foreach (gal.gen, h, if (vecextract(g, h) != vecextract(h, g), central = 0; break));
+    if (central, listput(Z, galoispermtopol(gal, g))));
+  if (!#Z, return(0));
+  for (j = 1, #fa,
+    my(p = fa[j], P = idealprimedec(nf, p)[1], modP, pi, w, d);
+    if (P.e == 1, next);
+    modP = nfmodprinit(nf, P);
+    \\ a uniformizer: some HNF basis vector of P is not in P^2
+    pi = P.gen[2];
+    if (idealval(nf, pi, P) != 1,
+      my(H = idealhnf(nf, P)); pi = [H[, i] | i <- [1 .. n], idealval(nf, H[, i], P) == 1][1]);
+    foreach (Z, s,
+      \\ s in G_0(P) iff s(z) = z mod P for every z in nf.zk
+      if ([z | z <- nf.zk, nfmodpr(nf, nfgaloisapply(nf, s, z) - z, modP) != 0], next);
+      w = nfmodpr(nf, nfeltdiv(nf, nfgaloisapply(nf, s, pi), pi), modP);
+      if (w == 1, if ((2 * n) % (p - 1), return(["wild", p])); next);
+      d = fforder(w);
+      for (k = 2, d - 1,
+        if (gcd(k, d) == 1 && ((1 - w^k) / (1 - w))^(2 * n) != 1, return(["tame", p, d])))));
+  0;
+}
+
 \\ Look for a proof that O_K is not monogenic. Returns 0 if none was found, or
 \\ a certificate, one of
 \\   ["cid", p]          p is a common index divisor;
 \\   ["local", m1, m2]   I(x) = 1 has no solution mod m1, I(x) = -1 none mod m2;
+\\   ["wild", p], ["tame", p, d]   see mono_central_ramification (Galois fields);
 \\ trying the primes p <= maxp. Any one modulus that fails is a proof, so this
 \\ never claims a monogenic field is not.
 mono_obstruction(nf, maxp = 50, maxpts = 10^5) =
@@ -653,6 +705,8 @@ mono_obstruction(nf, maxp = 50, maxpts = 10^5) =
   if (n < 3, return(0));
   cid = mono_common_index_divisors(nf);
   if (#cid, return(["cid", cid[1]]));
+  s = mono_central_ramification(nf);
+  if (s, return(s));
   T = mono_multables(nf);
   forprime (p = 2, maxp,
     m = mono_local_modulus(p, d);

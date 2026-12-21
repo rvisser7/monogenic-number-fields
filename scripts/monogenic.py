@@ -136,9 +136,11 @@ def factor_generator(coeffs):
 
 def obstruction(coeffs, maxp=50, max_points=10**5):
     """A proof that O_K is not monogenic, K = Q[x]/(f), or None if none was found:
-    "cid p" if p is a common index divisor, or "local m1 m2" if the index form takes
-    neither the value 1 mod m1 nor the value -1 mod m2 (see monogenic.gp). Tries primes
-    up to maxp, skipping moduli that need more than max_points evaluations."""
+    "cid p" if p is a common index divisor, "wild p" or "tame p d" if K is Galois and a
+    central element of an inertia group above p gives a unit whose norm is not +-1 mod p,
+    or "local m1 m2" if the index form takes neither the value 1 mod m1 nor the value -1
+    mod m2 (see monogenic.gp). Tries primes up to maxp, skipping moduli that need more
+    than max_points evaluations."""
     res = pari("mono_obstruction")(pari.nfinit(pari.Polrev(coeffs)), maxp, max_points)
     if res == 0:
         return None

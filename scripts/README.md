@@ -99,6 +99,19 @@ This folder contains all the scripts to work with monogenic number fields.
      $\mathbb{Q}(\sqrt[3]{20})$ is never $\pm 1$ mod 9. Primes up to `--maxp` (50) are tried, and
      moduli needing more than `--max-points` ($10^5$) evaluations are skipped.
 
+  3. *Ramification in Galois fields* (a congruence of M.-N. Gras): let $K$ be Galois of degree $n$,
+     $\mathfrak{p} \mid p$ ramified and $s \ne 1$ in the inertia group of $\mathfrak{p}$ and in the
+     centre of $\mathrm{Gal}(K/\mathbb{Q})$ (any $s \ne 1$ in the inertia group if $K$ is abelian).
+     If $\mathcal{O}_K = \mathbb{Z}[\theta]$, then $v_k = (\theta - s^k\theta)/(\theta - s\theta)$ is
+     a unit for $k$ prime to the order of $s$, every conjugate of $v_k$ is $\equiv c_k \pmod{\mathfrak{p}}$,
+     and so $c_k^{2n} \equiv 1$, where $c_k = k$ if $s$ is wild ($s\pi \equiv \pi \bmod \mathfrak{p}^2$)
+     and $c_k = (1 - \omega^k)/(1 - \omega)$ if $s\pi \equiv \omega\pi$ with $\omega \ne 1$.
+     So an abelian field with a wildly ramified prime $p$ such that $p - 1 \nmid 2n$ is not
+     monogenic (certificate `wild p`), e.g. 5.5.390625.1 ($2^5 \not\equiv \pm 1 \bmod 5$) and
+     25.25.6118625560089276488733958103694021701812744140625.1 ($2^{25} \not\equiv \pm 1 \bmod 5$);
+     in the tame case the certificate is `tame p d` ($d$ the order of $\omega$), e.g. every cyclic
+     quintic field of prime conductor $p > 11$. No index form is evaluated, so this works in any degree.
+
   Any obstruction found is a proof, so these never mark a monogenic field -1 (checked on all the
   monogenic fields in `data/`), but they can miss: some fields are not monogenic for global
   reasons only, e.g. for cubic fields with $\lvert D \rvert \le 10^5$ they prove 3,863 of the
@@ -110,7 +123,7 @@ This folder contains all the scripts to work with monogenic number fields.
 | 2 | every LMFDB quadratic field (`--method polredabs`, or `generate_quadratic.py` for a range of $\lvert D \rvert$): every quadratic field is monogenic |
 | 3 | exact (Magma, or PARI Thue solver) |
 | 4 | exact with Magma, or with PARI (`--method factor`) |
-| $\ge 5$ | PARI brute force for 1, common index divisors and local obstructions for -1 |
+| $\ge 5$ | PARI brute force for 1, common index divisors, ramification (Galois fields) and local obstructions for -1 |
 
 ## Scripts
 

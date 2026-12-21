@@ -37,7 +37,8 @@ Methods:
     than --max-points elements are kept but reported as NOT PROVED CANONICAL). When it
     finds nothing, the tests in `local` are tried; fields where both fail are not written.
   * local: only the tests that prove a field is NOT monogenic (common index divisors,
-    and the index form missing +-1 modulo small prime powers; see monogenic.gp). Writes
+    the congruence at a ramified prime for Galois fields, and the index form missing +-1
+    modulo small prime powers; see monogenic.gp). Writes
     rows with monogenic = -1 and nothing else, e.g. for the fields the search left over:
         --method local --only-new
 

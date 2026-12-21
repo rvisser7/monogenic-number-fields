@@ -108,6 +108,50 @@ class TestNonMonogenic(unittest.TestCase):
                     self.assertIsNone(find_generator(coeffs, 2))
 
 
+class TestCentralRamification(unittest.TestCase):
+    DEG25 = [4751, 53905, -7365, -973795, -670950, 5352834, 5336420, -11034960, -12187240, 11662900,
+             13143679, -7429455, -7920370, 3104180, 2860245, -876915, -634300, 165640, 85905, -20165,
+             -6836, 1490, 290, -60, -5, 1]
+
+    def test_wild(self):
+        # 5.5.390625.1, the quintic subfield of Q(zeta_25): 2^5 = 2 mod 5 is not +-1
+        self.assertEqual(obstruction([-1, 10, -5, -10, 0, 1]), "wild 5")
+        # 25.25.6118625560089276488733958103694021701812744140625.1, C5 x C5, conductor 275:
+        # no common index divisor, and 2^25 = 2 mod 5
+        self.assertEqual(pari.nfdisc(pari.Polrev(self.DEG25)), 6118625560089276488733958103694021701812744140625)
+        self.assertEqual(obstruction(self.DEG25), "wild 5")
+        # the septic subfield of Q(zeta_49): 2^7 = 2 mod 7
+        self.assertEqual(str(pari("mono_central_ramification(nfinit(polsubcyclo(49, 7)))")), '["wild", 7]')
+
+    def test_tame(self):
+        # Gras: the cyclic quintic fields are not monogenic, except Q(zeta_11)^+. Those of
+        # discriminant <= 10^10 that are not wild at 5 have a tame prime p > 11 = 2n + 1.
+        found = []
+        for f in pari('nflist("C5", [1, 10^10])'):
+            nf = pari.nfinit(pari.polredabs(f))
+            res = pari("mono_central_ramification")(nf)
+            with self.subTest(disc=int(nf.disc())):
+                if nf.disc() == 14641:
+                    self.assertEqual(res, 0)
+                else:
+                    self.assertNotEqual(res, 0)
+            found.append(str(res[0]) if res else None)
+        self.assertEqual((len(found), found.count("wild"), found.count("tame")), (21, 5, 15))
+        self.assertEqual(str(pari("mono_central_ramification(nfinit(polsubcyclo(31, 5)))")), '["tame", 31, 5]')
+
+    def test_cyclotomic_fields_have_no_proof(self):
+        # Q(zeta_m) and Q(zeta_m)^+ are monogenic, with wild ramification at p | m
+        for m in [11, 25, 27, 33, 44, 49, 55, 75, 81, 100]:
+            for f in [pari.polcyclo(m), pari.polredbest(pari("minpoly(Mod(x + 1/x, polcyclo(%d)))" % m))]:
+                if 5 <= pari.poldegree(f) <= 47:
+                    with self.subTest(m=m, f=f):
+                        self.assertEqual(pari("mono_central_ramification")(pari.nfinit(f)), 0)
+
+    def test_not_galois(self):
+        self.assertEqual(pari("mono_central_ramification(nfinit(x^5 - x - 1))"), 0)
+        self.assertEqual(pari("mono_central_ramification(nfinit(x^25 - x - 1))"), 0)
+
+
 class TestFactorIndexForm(unittest.TestCase):
     def test_examples(self):
         # 4.0.1197.2: no common index divisor or local obstruction, but the index form is
