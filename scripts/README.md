@@ -112,6 +112,16 @@ This folder contains all the scripts to work with monogenic number fields.
      in the tame case the certificate is `tame p d` ($d$ the order of $\omega$), e.g. every cyclic
      quintic field of prime conductor $p > 11$. No index form is evaluated, so this works in any degree.
 
+  4. *Freeness over subfields*: if $\mathcal{O}_K = \mathbb{Z}[\theta]$ and $F \subset K$, then
+     $\mathcal{O}_K = \mathcal{O}_F[\theta]$ is a free $\mathcal{O}_F$-module (trivial Steinitz class, so
+     in particular the relative discriminant is principal). So $K$ is not monogenic if
+     $\mathcal{O}_K$ is not free over some subfield $F$ of degree at most 12 (`rnfisfree`; the class
+     group of $F$, which must be nontrivial, is certified with `bnfcertify`). Certificate
+     `nonfree F`, with $F$ the polredabs polynomial of the subfield, e.g. `nonfree [-10,0,1]` for
+     $\mathbb{Q}(\sqrt 2, \sqrt 5)$. On nflist families this adds, to the tests above, 206 of the
+     1,014 biquadratic fields with $\lvert D \rvert \le 10^6$ and 106 of the 12,602 sextic fields
+     (groups 6T1 to 6T11) with $\lvert D \rvert \le 10^7$.
+
   Any obstruction found is a proof, so these never mark a monogenic field -1 (checked on all the
   monogenic fields in `data/`), but they can miss: some fields are not monogenic for global
   reasons only, e.g. for cubic fields with $\lvert D \rvert \le 10^5$ they prove 3,863 of the
@@ -123,7 +133,7 @@ This folder contains all the scripts to work with monogenic number fields.
 | 2 | every LMFDB quadratic field (`--method polredabs`, or `generate_quadratic.py` for a range of $\lvert D \rvert$): every quadratic field is monogenic |
 | 3 | exact (Magma, or PARI Thue solver) |
 | 4 | exact with Magma, or with PARI (`--method factor`) |
-| $\ge 5$ | PARI brute force for 1, common index divisors, ramification (Galois fields) and local obstructions for -1 |
+| $\ge 5$ | PARI brute force for 1, common index divisors, ramification (Galois fields), freeness over subfields and local obstructions for -1 |
 
 ## Scripts
 

@@ -152,6 +152,32 @@ class TestCentralRamification(unittest.TestCase):
         self.assertEqual(pari("mono_central_ramification(nfinit(x^25 - x - 1))"), 0)
 
 
+class TestSubfieldFreeness(unittest.TestCase):
+    def test_examples(self):
+        # Q(sqrt 2, sqrt 5) (disc 1600): O_K is not free over Q(sqrt 10), class number 2
+        self.assertEqual(obstruction([4, 0, -6, 0, 1]), "nonfree [-10,0,1]")
+        self.assertEqual(factor_generator([4, 0, -6, 0, 1]), (True, None))
+        # a sextic of discriminant 331^2 (6T7) over its cubic subfield of class number 2;
+        # no common index divisor or local obstruction
+        self.assertEqual(obstruction([-1, -1, 0, -2, 0, -1, 1]), "nonfree [-4,3,-1,1]")
+
+    def test_monogenic_fields_have_no_proof(self):
+        # Q(zeta_23) is monogenic, so it is free over Q(sqrt -23) (class number 3)
+        self.assertEqual(pari("mono_subfield_freeness(nfinit(polcyclo(23)))"), 0)
+        self.assertEqual(pari("mono_subfield_freeness(nfinit(polcyclo(31)))"), 0)
+
+    def test_agrees_with_factor(self):
+        # biquadratic fields, |D| <= 10^5: every proof agrees with the exact quartic method
+        found = 0
+        for f in pari('nflist("V4", [1, 10^5])'):
+            coeffs = [int(c) for c in pari.Vecrev(pari.polredabs(f))]
+            if pari("mono_subfield_freeness")(pari.nfinit(pari.Polrev(coeffs))):
+                found += 1
+                with self.subTest(coeffs=coeffs):
+                    self.assertEqual(factor_generator(coeffs), (True, None))
+        self.assertEqual(found, 149)
+
+
 class TestFactorIndexForm(unittest.TestCase):
     def test_examples(self):
         # 4.0.1197.2: no common index divisor or local obstruction, but the index form is

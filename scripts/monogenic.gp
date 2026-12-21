@@ -692,11 +692,41 @@ mono_central_ramification(nf) =
   0;
 }
 
+\\ (2c) Freeness over subfields. If O_K = Z[t] and F is a subfield of K, then
+\\ O_K = O_F[t] = O_F + O_F t + ... + O_F t^(r-1), r = [K:F], so O_K is a free O_F-module
+\\ (its Steinitz class in Cl(F) is trivial; in particular the relative discriminant
+\\ d(K/F) = (disc of the minimal polynomial of t over F) is principal). So K is not
+\\ monogenic if O_K is not free over some subfield F; this needs Cl(F) != 1. The class
+\\ group of F is certified with bnfcertify, so the proof does not depend on GRH. Returns
+\\ ["nonfree", F] with F the polredabs polynomial of the subfield as a coefficient list
+\\ (ascending, no spaces), or 0. Subfields of degree > maxdeg are skipped.
+mono_relpol(nf, g, h) =
+{
+  my(F = nffactor(nfinit(subst(g, 'x, 'y)), nf.pol)[, 1]);
+  foreach (F, P, if (Mod(substvec(lift(P), ['y], [h]), nf.pol) == 0, return(lift(P))));
+  error("mono_relpol: no factor of nf.pol vanishes at the root");
+}
+
+mono_subfield_freeness(nf, maxdeg = 12) =
+{
+  my(n = poldegree(nf.pol));
+  if (n < 4 || isprime(n), return(0));
+  foreach (nfsubfields(nf), gh,
+    my(g = gh[1], d = poldegree(g), bnf);
+    if (d == 1 || d == n || d > maxdeg, next);
+    bnf = bnfinit(subst(g, 'x, 'y), 1);
+    if (bnf.no == 1 || rnfisfree(bnf, mono_relpol(nf, g, gh[2])), next);
+    if (bnfcertify(bnf) != 1, next);
+    return(["nonfree", Str("[", strjoin([Str(c) | c <- Vecrev(polredabs(g))], ","), "]")]));
+  0;
+}
+
 \\ Look for a proof that O_K is not monogenic. Returns 0 if none was found, or
 \\ a certificate, one of
 \\   ["cid", p]          p is a common index divisor;
 \\   ["local", m1, m2]   I(x) = 1 has no solution mod m1, I(x) = -1 none mod m2;
 \\   ["wild", p], ["tame", p, d]   see mono_central_ramification (Galois fields);
+\\   ["nonfree", F]       O_K is not free over the subfield F (mono_subfield_freeness);
 \\ trying the primes p <= maxp. Any one modulus that fails is a proof, so this
 \\ never claims a monogenic field is not.
 mono_obstruction(nf, maxp = 50, maxpts = 10^5) =
@@ -706,6 +736,8 @@ mono_obstruction(nf, maxp = 50, maxpts = 10^5) =
   cid = mono_common_index_divisors(nf);
   if (#cid, return(["cid", cid[1]]));
   s = mono_central_ramification(nf);
+  if (s, return(s));
+  s = mono_subfield_freeness(nf);
   if (s, return(s));
   T = mono_multables(nf);
   forprime (p = 2, maxp,
