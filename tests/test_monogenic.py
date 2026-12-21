@@ -309,6 +309,34 @@ class TestCheckData(unittest.TestCase):
         self.assertIn("no solutions", reprove("4.0.1197.2", 4, 1, [9, 3, -5, -1, 1], [9, 3, -5, -1, 1])[0][0])
         self.assertEqual(reprove("4.0.1040.2", 4, 1, [2, 6, 3, -2, 1], [4, -4, 1, 0, 1]), ([], True))
 
+    def test_missing_fields_fail(self):
+        # With --source db (or --fields) a row whose label is not among the fields is an
+        # error, not a row whose field silently goes unchecked; and --strict lists the
+        # -1 rows without a PARI proof.
+        import check_data
+        from progress import Progress
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "degree3.txt")
+            write_data(path, [("3.1.23.1", 1, [1, 0, -1, 1]), ("3.1.244.999", 1, [6, -4, -1, 1])])
+            fields = {"3.1.23.1": [1, 0, -1, 1]}
+            with contextlib.redirect_stderr(io.StringIO()):
+                errors = check_data.check_file(path, fields, None, Progress())[1]
+                self.assertEqual(errors, [])
+                errors = check_data.check_file(path, fields, None, Progress(), need_fields=True)[1]
+            self.assertEqual(len(errors), 1, errors)
+            self.assertIn("3.1.244.999: not in the LMFDB", errors[0])
+            # In degree 5 --reprove only has the local tests: 5.1.140625.1 has a proof,
+            # 5.5.14641.1 (Q(zeta_11)^+, which is monogenic, so its -1 is wrong) has none.
+            path = os.path.join(tmp, "degree5.txt")
+            write_data(path, [("5.1.140625.1", -1, None), ("5.5.14641.1", -1, None)])
+            fields = {"5.1.140625.1": [-3, 0, -5, 0, 0, 1], "5.5.14641.1": [-1, 3, 3, -4, -1, 1]}
+            unproved = []
+            with contextlib.redirect_stderr(io.StringIO()):
+                out = check_data.check_file(path, fields, None, Progress(), do_reprove=True,
+                                            need_fields=True, unproved_list=unproved)
+            self.assertEqual(out[1], [])
+            self.assertEqual(unproved, ["5.5.14641.1"])
+
 
 class TestCanonical(unittest.TestCase):
     """Every element with T2 at most that of a known generator is checked (mono_canonical)."""

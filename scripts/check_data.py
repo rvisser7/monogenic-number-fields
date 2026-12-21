@@ -26,7 +26,11 @@ solving the Thue equation (the row must match, generator included), quartic fiel
 with --method factor (likewise), and for the other rows marked -1 it looks for a common
 index divisor or local obstruction. A -1 row
 without such a proof is counted but is not an error, since Magma may have proved it some
-other way.
+other way; with --strict it is an error, and the labels of those rows are written to
+unproved_negatives.txt (e.g. to keep them out of an LMFDB upload, or to try them again).
+
+With --source db or --fields, every row must have an LMFDB polynomial: a label that is not
+in the LMFDB (or the file) is an error, rather than a row whose field is not checked.
 
     python3 scripts/check_data.py
     sage -python scripts/check_data.py --source db --degrees 3-4 --cross-check 2
@@ -118,7 +122,11 @@ def reprove(label, n, mono, coeffs, field_coeffs):
     return [], False
 
 
-def check_file(path, fields, cross_bound, progress, do_reprove=False, canonical_points=None):
+def check_file(path, fields, cross_bound, progress, do_reprove=False, canonical_points=None,
+               need_fields=False, unproved_list=None):
+    """need_fields: every row must have a polynomial in fields (--source db, --fields); a
+    row without one is an error, since its field could not be checked. The labels of the
+    -1 rows that --reprove finds no proof for are appended to unproved_list (if given)."""
     errors = []
     n = int(os.path.basename(path)[len("degree"):-len(".txt")])
     rows = read_data(path)
@@ -132,6 +140,9 @@ def check_file(path, fields, cross_bound, progress, do_reprove=False, canonical_
     skipped = unproved = not_canonical = 0
     progress.start(os.path.basename(path))
     for i, (label, mono, coeffs) in enumerate(rows):
+        if need_fields and label not in fields:
+            errors.append("%s: not in the LMFDB (or the --fields file), so not checked against "
+                          "its polynomial" % label)
         if int(label.split(".")[0]) != n:
             errors.append("%s: wrong degree file" % label)
         elif mono in (-1, 0):
@@ -153,7 +164,10 @@ def check_file(path, fields, cross_bound, progress, do_reprove=False, canonical_
         if do_reprove and label in fields and (n in (3, 4) and mono != 0 or mono == -1):
             errs, proved = reprove(label, n, mono, coeffs, fields[label])
             errors += errs
-            unproved += mono == -1 and not proved and not errs
+            if mono == -1 and not proved and not errs:
+                unproved += 1
+                if unproved_list is not None:
+                    unproved_list.append(label)
         if cross_bound and mono != 0:
             # the polredabs polynomial if we have it; otherwise monogenic_coeffs defines the field
             field_coeffs = fields.get(label, coeffs)
@@ -173,6 +187,9 @@ def main():
                         help="also run the PARI search up to height B on every field")
     parser.add_argument("--reprove", action="store_true",
                         help="decide the fields again with PARI where it can (see above)")
+    parser.add_argument("--strict", action="store_true",
+                        help="--reprove: a -1 row without a PARI proof is an error, and the "
+                             "labels of those rows are written to unproved_negatives.txt")
     parser.add_argument("--canonical", action="store_true",
                         help="also prove that each generator is the canonical one (see above)")
     parser.add_argument("--max-points", type=int, default=10**5,
@@ -191,6 +208,9 @@ def main():
                     label, coeffs = line.strip().split("|")
                     fields[label] = parse_coeffs(coeffs)
     progress = Progress(every=args.progress_every)
+    if args.strict and not (args.reprove and (args.source or args.fields)):
+        sys.exit("--strict is for --reprove, with --source db or --fields")
+    unproved_list = [] if args.strict else None
 
     ok = True
     for path in sorted(glob.glob(os.path.join(DATA_DIR, "degree*.txt")), key=lambda p: (len(p), p)):
@@ -203,17 +223,24 @@ def main():
             fields.update(db_fields([row[0] for row in read_data(path)]))
         count, errors, skipped, unproved, not_canonical = check_file(
             path, fields, args.cross_check, progress, args.reprove,
-            args.max_points if args.canonical else None)
+            args.max_points if args.canonical else None,
+            need_fields=bool(args.source or args.fields), unproved_list=unproved_list)
         print("%s: %d rows, %d errors" % (os.path.basename(path), count, len(errors))
               + ("; %d rows with monogenic = -1 not cross-checked, as that needs the LMFDB "
                  "polynomial (--source db or --fields)" % skipped if skipped else "")
-              + ("; %d rows with monogenic = -1 have no PARI proof (not an error)" % unproved
+              + ("; %d rows with monogenic = -1 have no PARI proof (%s)"
+                 % (unproved, "ERRORS with --strict" if args.strict else "not an error")
                  if unproved else "")
               + ("; %d generators not proved canonical (more than --max-points elements)" % not_canonical
                  if not_canonical else ""))
         for e in errors:
             print("  " + e)
-        ok = ok and not errors
+        ok = ok and not errors and not (args.strict and unproved)
+    if args.strict:
+        with open("unproved_negatives.txt", "w") as fh:
+            fh.write("".join(label + "\n" for label in unproved_list))
+        print("%d rows with monogenic = -1 without a PARI proof, listed in unproved_negatives.txt"
+              % len(unproved_list))
     sys.exit(0 if ok else 1)
 
 

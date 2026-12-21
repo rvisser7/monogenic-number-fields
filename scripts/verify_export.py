@@ -22,9 +22,16 @@ alpha generates the ring of integers of the field with that label.
 The fields come from the LMFDB (the lmfdb package, or lmfdb-lite: `from lmf import db`),
 or with --fields from a file of "label|[g0,...,gn]" lines (e.g. exported from nf_fields;
 disc(K) is then the discriminant read off the label). With --no-fields, step 3 is skipped
-and step 4 only compares with the label: that still shows that Z[alpha] is the full ring
-of integers of Q(alpha) and that disc(Q(alpha)) matches the label, but not which of the
-fields with that discriminant Q(alpha) is.
+and step 4 only compares with the label, which alone does not show that Z[alpha] is
+maximal (x^3 + 6 and x^3 + 6x + 2 both have discriminant -972, but the field of the
+second has discriminant -108), so instead
+
+  3'. disc(Q(alpha)) = disc(f), with the ring of integers computed by PARI (nfdisc,
+      which factors disc(f) completely).
+
+That shows that Z[alpha] is the ring of integers of Q(alpha) and that disc(Q(alpha))
+matches the label, but not which of the fields with that discriminant Q(alpha) is
+(3.3.3969.1 and 3.3.3969.2, say).
 
     sage -python scripts/verify_export.py monogenic_coeffs.txt
     sage -python scripts/verify_export.py monogenic_coeffs.txt --fields fields.txt
@@ -76,7 +83,12 @@ def check(label, coeffs, field=None):
     disc_f = f.discriminant()
     if disc_f != label_disc(label):
         return "disc(f) = %s, but the label says %s" % (disc_f, label_disc(label))
-    if field is not None:
+    if field is None:
+        disc_L = ZZ(pari.nfdisc(pari(f)))
+        if disc_L != disc_f:
+            return ("Z[alpha] is not the ring of integers: disc(Q(alpha)) = %s, disc(f) = %s"
+                    % (disc_L, disc_f))
+    else:
         g_coeffs, disc_K = field
         if disc_f != disc_K:
             return "disc(f) = %s, but disc(K) = %s in the LMFDB" % (disc_f, disc_K)

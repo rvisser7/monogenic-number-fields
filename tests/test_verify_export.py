@@ -53,6 +53,13 @@ class TestVerifyExport(unittest.TestCase):
             with self.subTest(label=label, coeffs=coeffs):
                 self.assertIn(reason, check(label, coeffs, field) or "")
 
+    def test_no_fields_checks_maximality(self):
+        # x^3 + 6x + 2 has discriminant -972, as the label 3.1.972.1 says, but its field
+        # is Q(2^(1/3)) of discriminant -108 (t - t^2, t^3 = 2, is a root: index 3).
+        self.assertIn("not the ring of integers", check("3.1.972.1", [2, 6, 0, 1], None))
+        self.assertIsNone(check("3.1.972.1", [6, 0, 0, 1], None))   # x^3 + 6
+        self.assertIsNone(check("3.3.3969.2", C63_2, None))
+
     def test_same_disc_fields(self):
         self.assertIsNone(check("3.3.3969.2", C63_2, (C63_2, 3969)))
         self.assertIsNone(check("3.3.3969.2", [35, -21, 0, 1], (C63_2, 3969)))  # -alpha
