@@ -136,3 +136,17 @@ def search_fields(query, cols, table="nf_fields", db=None, chunk=CHUNK, say=None
         if top is None:
             return
         lo = top
+
+
+def polynomials(labels, batch=1000, db=None, say=None):
+    """{label: LMFDB polynomial (ascending coefficients)} for the given labels; labels
+    that are not in the LMFDB are left out (the caller should report them)."""
+    db = db or get_db()
+    labels = list(labels)
+    out = {}
+    for i in range(0, len(labels), batch):
+        query = {"label": {"$in": labels[i:i + batch]}}
+        for r in with_retries(lambda: list(db.nf_fields.search(query, ["label", "coeffs"])), db,
+                              "reading the LMFDB polynomials", say):
+            out[r["label"]] = [int(c) for c in r["coeffs"]]
+    return out

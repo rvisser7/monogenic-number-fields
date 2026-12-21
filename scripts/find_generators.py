@@ -54,7 +54,8 @@ Methods:
 
 Conflicts: when a new row says 1 and the stored row -1, or the other way round, the
 generator is checked independently (PARI computes the ring of integers of the field it
-defines and checks [O_K : Z[alpha]] = 1 and the discriminant), whatever --replace says.
+defines and checks [O_K : Z[alpha]] = 1, the discriminant, and that it defines the same
+field as the LMFDB polynomial), whatever --replace says.
 If it passes, the 1 row wins, since a generator is a certificate and a -1 from Magma (or
 anywhere else) can be a bug; if not, the -1 row wins. Each conflict is printed as
 "CONFLICT ..." and appended to conflicts.txt. To look again for generators of the fields
@@ -290,6 +291,7 @@ def main():
         done_before = old if args.only_new else {}
         found, merged, skipped = Counter(), Counter(), Counter()
         batch, todo = {}, []
+        polys = {}  # label -> LMFDB polynomial, for merge_data to check generators against
         checked = 0
         progress.start("degree %d, %s" % (n, method))
 
@@ -305,8 +307,11 @@ def main():
                           flush=True)
             if batch and not args.print:
                 merged.update(dict(zip(["added", "replaced", "kept", "conflicts"],
-                                       merge_data(data_path(n), batch, replace))))
+                                       merge_data(data_path(n), batch, replace,
+                                                  fields=polys if method != "polredabs" else
+                                                  {label: row[2] for label, row in batch.items()}))))
             batch.clear()
+            polys.clear()
 
         for i, (label, coeffs) in enumerate(rows):
             if i % nshards != shard or label in done_before:
@@ -319,6 +324,8 @@ def main():
             if args.lmfdb_monogenic and old.get(label, (label, 0))[1] == 1:
                 continue  # we already have a generator
             checked += 1
+            if method != "polredabs":  # (a polredabs row is the LMFDB polynomial itself)
+                polys[label] = coeffs
             if method == "magma":
                 todo.append((label, coeffs))
             elif method == "polredabs" and root_generates(coeffs, label):

@@ -442,6 +442,7 @@ class TestMerge(unittest.TestCase):
     """A verified generator always beats -1, and every 1 vs -1 conflict is logged."""
     GEN = [6, -4, -1, 1]   # generates O_K for 3.1.244.1
     BAD = [-6, 1, 0, 1]    # the polredabs polynomial of 3.1.244.1: index 2
+    FIELDS = {"3.1.244.1": [-6, 1, 0, 1], "3.1.23.1": [1, 0, -1, 1]}  # the LMFDB polynomials
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -455,7 +456,7 @@ class TestMerge(unittest.TestCase):
         write_data(self.path, [("3.1.244.1",) + stored])
         with contextlib.redirect_stderr(io.StringIO()) as err:
             counts = merge_data(self.path, {"3.1.244.1": ("3.1.244.1",) + new}, replace,
-                                source="test", log=self.log)
+                                source="test", log=self.log, fields=self.FIELDS)
         return read_data(self.path)[0][1:], counts, err.getvalue()
 
     def logged(self):
@@ -504,6 +505,78 @@ class TestMerge(unittest.TestCase):
         self.assertEqual(self.merge((1, self.GEN), (0, None), True)[:2], ((1, self.GEN), (0, 0, 1, 0)))
         self.assertEqual(self.merge((-1, None), (-1, None))[:2], ((-1, None), (0, 0, 1, 0)))
         self.assertEqual(self.logged(), [])
+
+    def test_same_discriminant_other_field(self):
+        # 3.3.3969.1 (not monogenic) and 3.3.3969.2 (monogenic) have the same
+        # discriminant, and so do 4.0.1197.1 (monogenic) and 4.0.1197.2 (not): the
+        # generator of the one passes the discriminant checks for the other, but not the
+        # check against the LMFDB polynomial.
+        cubic = {"3.3.3969.1": [-28, -21, 0, 1], "3.3.3969.2": [-35, -21, 0, 1]}
+        quartic = {"4.0.1197.1": [7, 5, -4, -2, 1], "4.0.1197.2": [9, 3, -5, -1, 1]}
+        for fields, yes, no in ((cubic, "3.3.3969.2", "3.3.3969.1"),
+                                (quartic, "4.0.1197.1", "4.0.1197.2")):
+            gen = fields[yes]
+            self.assertTrue(verify_generator(gen, yes, fields[yes]))
+            self.assertTrue(verify_generator(gen, no))  # the discriminant alone passes
+            self.assertFalse(verify_generator(gen, no, fields[no]))
+            path = os.path.join(self.tmp.name, "degree%s.txt" % no[0])
+            for given, logged in ((fields, "FAILED verification, so stored -1"),
+                                  (None, "UNSETTLED"), ({}, "UNSETTLED")):
+                write_data(path, [(no, -1, None)])
+                with contextlib.redirect_stderr(io.StringIO()):
+                    counts = merge_data(path, {no: (no, 1, gen)}, True, source="test",
+                                        log=self.log, fields=given)
+                self.assertEqual(read_data(path), [(no, -1, None)])
+                self.assertEqual(counts, (0, 0, 1, 1))
+                self.assertIn(logged, self.logged()[-1])
+            # and a generator of the wrong field does not replace a stored generator
+            write_data(path, [(yes, 1, gen)])
+            with contextlib.redirect_stderr(io.StringIO()):
+                counts = merge_data(path, {yes: (yes, 1, fields[no])}, True, source="test",
+                                    log=self.log, fields=fields)
+            self.assertEqual(read_data(path), [(yes, 1, gen)])
+
+    def run_merge_py(self, *files, fields=None):
+        import merge
+        saved = sys.argv, monogenic.DATA_DIR, monogenic.CONFLICT_LOG
+        try:
+            sys.argv = ["merge.py"] + list(files) + (["--fields", fields] if fields else [])
+            monogenic.DATA_DIR, monogenic.CONFLICT_LOG = self.tmp.name, self.log
+            with contextlib.redirect_stdout(io.StringIO()) as out, \
+                    contextlib.redirect_stderr(io.StringIO()):
+                merge.main()
+        finally:
+            sys.argv, monogenic.DATA_DIR, monogenic.CONFLICT_LOG = saved
+        return read_data(self.path), out.getvalue()
+
+    def test_merge_py_duplicates(self):
+        # The same label twice, in two files or in one: the rows are resolved by the
+        # merge rules, not by which comes last, so the order of the files does not matter.
+        def write(name, *lines):
+            path = os.path.join(self.tmp.name, name)
+            with open(path, "w") as fh:
+                fh.write("".join(line + "\n" for line in lines))
+            return path
+        yes, no = "3.1.244.1|1|[6,-4,-1,1]", "3.1.244.1|-1|\\N"
+        fields = write("fields.txt", "3.1.244.1|[-6,1,0,1]", "3.1.23.1|[1,0,-1,1]")
+        a, b, both = write("a.txt", yes), write("b.txt", no), write("both.txt", no, yes)
+        for files in ((a, b), (b, a), (both,)):
+            with self.subTest(files=files):
+                if os.path.exists(self.path):
+                    os.remove(self.path)
+                rows, _ = self.run_merge_py(*files, fields=fields)
+                self.assertEqual(rows, [("3.1.244.1", 1, self.GEN)])
+        # two generators: the canonical one wins, in either order
+        g1, g2 = "3.1.23.1|1|[-1,-1,0,1]", "3.1.23.1|1|[-1,2,-1,1]"
+        for lines in ((g1, g2), (g2, g1)):
+            os.remove(self.path)
+            rows, _ = self.run_merge_py(write("gens.txt", *lines), fields=fields)
+            self.assertEqual(rows, [("3.1.23.1", 1, [-1, -1, 0, 1])])
+        # a row whose generator fails verification is left out
+        os.remove(self.path)
+        rows, out = self.run_merge_py(write("bad.txt", "3.1.244.1|1|[-6,1,0,1]"), fields=fields)
+        self.assertEqual(rows, [])
+        self.assertIn("FAILED 3.1.244.1|1|[-6,1,0,1]", out)
 
     def test_write_data_is_atomic(self):
         # A write that fails part way (here: a bad label, found while sorting) leaves the
@@ -565,7 +638,7 @@ for b in range(25):
         write_data(self.path, [("3.1.23.1", 1, stored)])
         with contextlib.redirect_stderr(io.StringIO()) as err:
             counts = merge_data(self.path, {"3.1.23.1": ("3.1.23.1", 1, new)}, replace,
-                                source="test", log=self.log)
+                                source="test", log=self.log, fields=self.FIELDS)
         return read_data(self.path)[0][2], counts, err.getvalue()
 
     def test_canonical_generator_wins(self):
@@ -594,7 +667,7 @@ for b in range(25):
         write_data(self.path, [("3.1.244.1", 1, self.GEN)])
         with contextlib.redirect_stderr(io.StringIO()) as err:
             counts = merge_data(self.path, {"3.1.244.1": ("3.1.244.1", 1, self.BAD)}, True,
-                                source="test", log=self.log)
+                                source="test", log=self.log, fields=self.FIELDS)
         self.assertEqual(read_data(self.path)[0][2], self.GEN)
         self.assertEqual(counts, (0, 0, 1, 1))
         self.assertIn("FAILED verification, so kept the stored one", self.logged()[0])

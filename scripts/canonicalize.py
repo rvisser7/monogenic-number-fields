@@ -90,6 +90,8 @@ def main():
                 continue
             rows.append((label, coeffs))
         rows = rows[shard::nshards]
+        # each new generator is computed from the stored one, so it must define the same field
+        stored = dict(rows)
         count, batch, merged = Counter(), {}, Counter()
 
         def flush():
@@ -98,7 +100,7 @@ def main():
                     print("%s|1|%s" % (label, format_coeffs(gen)), flush=True)
             elif batch:
                 merged.update(dict(zip(["added", "replaced", "kept", "conflicts"],
-                                       merge_data(path, batch))))
+                                       merge_data(path, batch, fields=stored))))
             batch.clear()
 
         progress.start("degree %d" % n)
